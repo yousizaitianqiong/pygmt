@@ -3,6 +3,7 @@ Test Figure.plot.
 """
 
 import datetime as dt
+from contextlib import chdir
 from pathlib import Path
 
 import numpy as np
@@ -35,6 +36,31 @@ def test_plot_text_symbol():
     reference = Figure()
     reference.plot(**kwargs, style=r"l0.5c+t@~\160@~", fill="black")
     return reference, fig
+
+
+@check_figures_equal()
+def test_quoted_line_filename_and_label(tmp_path):
+    """
+    Read fixed label coordinates literally and typeset the line label.
+    """
+    reference, actual = Figure(), Figure()
+    with chdir(tmp_path):
+        for filename in ("marks.txt", "mark's.txt"):
+            Path(filename).write_text("5 1\n", encoding="ascii")
+        for fig, style in (
+            (reference, r"qfmarks.txt:+l@~\160@~+f16p"),
+            (actual, "qfmark's.txt:+lπ+f16p"),
+        ):
+            fig.plot(
+                x=[1, 3, 5, 7, 9],
+                y=[1, 1, 1, 1, 1],
+                region=[0, 10, 0, 2],
+                projection="X8c/2c",
+                frame="WSen",
+                style=style,
+                pen="1p,blue",
+            )
+    return reference, actual
 
 
 @pytest.fixture(scope="module", name="data")
