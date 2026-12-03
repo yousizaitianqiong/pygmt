@@ -1,187 +1,101 @@
-# Test PyGMT on Linux/macOS/Windows
-#
-# This workflow runs regular PyGMT tests and uploads test coverage reports stored in
-# `.coverage.xml` to https://app.codecov.io/gh/GenericMappingTools/pygmt via the
-# [Codecov GitHub Action](https://github.com/codecov/codecov-action). More codecov
-# related configurations are stored in `.github/codecov.yml`. If any tests fail, it also
-# uploads the diff images as workflow artifacts.
-#
-# It is run:
-# 1. on every commit to the main branch
-# 2. on every commit to the pull request branches, unless the pull requests only contain
-#    non-code changes.
-# 3. when a new release is published
-#
-# It is also scheduled to run daily on the main branch.
-#
-# In draft pull request, only jobs on Linux are triggered to save on Continuous
-# Integration resources:
-#
-# - Minimum supported Python + core packages (minimum supported versions)
-#   + optional packages (minimum supported versions if any)
-# - Latest Python + core packages (latest versions) + optional packages
-# - Last release before the latest Python + core packages
-#
-name: Tests
+name: PyGMT 4986 macOS validation
 
 on:
   push:
-    branches: [ main ]
-    paths:
-      - 'pygmt/**'
-      - '.github/actions/checkout-lfs/action.yml'
-      - '.github/workflows/ci_tests.yaml'
-  pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
-    paths:
-      - 'pygmt/**'
-      - '.github/actions/checkout-lfs/action.yml'
-      - '.github/workflows/ci_tests.yaml'
-  workflow_dispatch:
-  release:
-    types:
-      - published
-  # Schedule daily tests
-  schedule:
-    - cron: '0 0 * * *'
+    branches: ['ci/macos-pygmt-4986-6fa4f4e0e1']
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+permissions:
+  contents: read
+  actions: read
 
 jobs:
-  test:
-    name: ${{ matrix.os }} - Python ${{ matrix.python-version }}
-    runs-on: ${{ matrix.os }}
-    environment:
-      name: pr-tests
-      deployment: false
-    permissions:
-      id-token: write  # This is required for requesting OIDC token for codecov
+  tests:
+    name: macos-latest - Python ${{ matrix.python }}
+    runs-on: macos-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.12', '3.15']
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
-        # Is it a draft Pull Request (true or false)?
-        isDraft:
-          - ${{ github.event.pull_request.draft }}
-        # Only run jobs on Ubuntu for draft PRs
-        exclude:
-          - os: ubuntu-24.04-arm
-            isDraft: true
-          - os: macos-latest
-            isDraft: true
-          - os: windows-latest
-            isDraft: true
         include:
-          # Python 3.12 + core packages (minimum supported versions) + optional packages (minimum supported versions if any)
-          - python-version: '3.12'
-            numpy-version: '2.2'
-            pandas-version: '=2.3'
-            xarray-version: '=2024.10'
-            optional-packages: ' contextily geopandas ipython pyarrow-core rioxarray netCDF4 sphinx-gallery'
-          # Python 3.15 + core packages (latest versions) + optional packages
-          - python-version: '3.15'
-            numpy-version: '2.5'
-            pandas-version: ''
-            xarray-version: ''
-            optional-packages: ' contextily geopandas ipython pyarrow-core rioxarray netCDF4 sphinx-gallery'
-          # Python 3.13 + core packages (Linux only)
-          - os: 'ubuntu-latest'
-            python-version: '3.13'
-            numpy-version: ''
-            pandas-version: ''
-            xarray-version: ''
-            optional-packages: ''
-
-    timeout-minutes: 30
+          - python: '3.12'
+            numpy: '2.2'
+            pandas: 'pandas=2.3'
+            xarray: 'xarray=2024.10'
+          - python: '3.15'
+            numpy: '2.5'
+            pandas: 'pandas'
+            xarray: 'xarray'
     defaults:
       run:
         shell: bash -l {0}
-
-    # Environment variables used by codecov
     env:
-      OS: ${{ matrix.os }}
-      PYTHON: ${{ matrix.python-version }}
-      NUMPY: ${{ matrix.numpy-version }}
-
+      EXPECTED_PYTHON: ${{ matrix.python }}
     steps:
-      # Checkout current git repository
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out the merge commit tested by upstream run 46913118920
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: GenericMappingTools/pygmt
+          ref: 6e86787126d97d591a84fa0f735bc0b2d713356d
           persist-credentials: false
           lfs: false
 
-      - name: Get current week number of year
-        id: date
-        run: echo "date=$(date +%Y-W%W)" >> $GITHUB_OUTPUT  # e.g., 2024-W19
+      - name: Record source and runner
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 6e86787126d97d591a84fa0f735bc0b2d713356d
+          test "$(git rev-parse 'HEAD^{tree}')" = c6c787e4359f7cf030d4bfb890bb4d5d4255c615
+          {
+            git cat-file -p HEAD | awk '/^(tree|parent) / {print}'
+            git rev-parse HEAD
+            sw_vers
+            uname -m
+          } | tee "$RUNNER_TEMP/pygmt-source.txt"
 
-      # Install Micromamba with conda-forge dependencies
-      - name: Setup Micromamba
-        uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
+      - name: Set up the upstream Micromamba environment
+        uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39
         with:
           environment-name: pygmt
-          cache-environment: true
-          # environment cache is persistent for one week.
-          cache-environment-key: micromamba-environment-${{ steps.date.outputs.date }}
           create-args: >-
-            python=${{ matrix.python-version }}${{ matrix.optional-packages }}
-            gmt=6.7.0
-            ghostscript=10.08.0
-            numpy=${{ matrix.numpy-version }}
-            pandas${{ matrix.pandas-version }}
-            xarray${{ matrix.xarray-version }}
-            packaging
-            make
-            pip
-            python-build
-            pytest
-            pytest-cov
-            pytest-doctestplus
-            pytest-mpl
-            pytest-rerunfailures
+            python=${{ matrix.python }} contextily geopandas ipython pyarrow-core rioxarray netCDF4 sphinx-gallery
+            gmt=6.7.0 ghostscript=10.08.0 numpy=${{ matrix.numpy }}
+            ${{ matrix.pandas }} ${{ matrix.xarray }} packaging make pip python-build
+            pytest pytest-cov pytest-doctestplus pytest-mpl pytest-rerunfailures
 
-      - name: Checkout the Git LFS (i.e., the baseline images) objects
-        uses: $/.github/actions/checkout-lfs
+      - name: Restore Git LFS baseline images
+        uses: ./.github/actions/checkout-lfs
 
-      # Download cached remote files (artifacts) from GitHub
-      - name: Download remote data from GitHub
-        uses: $/.github/actions/download-gmt-cache
+      - name: Restore the pinned public GMT data archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/pygmt-data.zip"
+          gh api repos/GenericMappingTools/pygmt/actions/artifacts/15584277151/zip > "$archive"
+          printf '%s  %s\n' bc15a3f4ce9698aa290756ff778d2019f89f0fed176cabc7263dfc1f785ea666 "$archive" | shasum -a 256 -c -
+          mkdir -p "$HOME/.gmt"
+          unzip -q -o "$archive" -d "$HOME/.gmt"
+          touch "$HOME/.gmt/gmt_data_server.txt" "$HOME/.gmt/gmt_hash_server.txt"
 
-      # Install the package that we want to test
-      - name: Install the package
-        run: make install
+      - name: Install PyGMT
+        run: |
+          set -euo pipefail
+          test "$(python -c 'import sys; print(".".join(map(str, sys.version_info[:2])))')" = "$EXPECTED_PYTHON"
+          make install
 
-      # Run the regular tests
-      - name: Run tests
+      - name: Run the regular PyGMT tests
         env:
           GMT_DATA_SERVER: https://opentopography.s3.sdsc.edu/gmtdata
         run: |
-          log_file="${RUNNER_TEMP}/pytest.log"
-          make test PYTEST_EXTRA="-r P --reruns 2" 2>&1 | tee "${log_file}"
-          exit_code=${PIPESTATUS[0]}
-          if [[ "${RUNNER_OS}" == "Windows" && "${exit_code}" -eq 2 ]] && grep -q "make: .* Error 2816" "${log_file}"; then
-            echo "Tests exited with make error 2816 (segmentation fault) on Windows; allowing workflow to continue."
-            exit 0
-          fi
-          exit "${exit_code}"
+          set -euo pipefail
+          make test PYTEST_EXTRA="-r P --reruns 2 --junitxml=$RUNNER_TEMP/pygmt-results.xml" 2>&1 | tee "$RUNNER_TEMP/pygmt-tests.log"
 
-      # Upload diff images on test failure
-      - name: Upload diff images if any test fails
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+      - name: Save JUnit and source identity
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: artifact-${{ matrix.os }}-${{ matrix.python-version }}
-          path: tmp-test-dir-with-unique-name
-
-      # Upload coverage to Codecov
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        if: success() || failure()
-        with:
-          use_oidc: true
-          files: ./coverage.xml # optional
-          env_vars: OS,PYTHON,NUMPY
-          fail_ci_if_error: false
+          name: pygmt-4986-macos-${{ matrix.python }}
+          path: |
+            ${{ runner.temp }}/pygmt-source.txt
+            ${{ runner.temp }}/pygmt-results.xml
+          if-no-files-found: warn
+          retention-days: 14
