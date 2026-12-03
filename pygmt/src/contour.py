@@ -14,6 +14,7 @@ from pygmt.helpers import (
     is_nonstr_iter,
     use_alias,
 )
+from pygmt.helpers._text import _contour_text
 from pygmt.params import Axis, Frame
 
 __doctest_skip__ = ["contour"]
@@ -189,9 +190,11 @@ def contour(
                 kwargs[arg] = ",".join(f"{item}" for item in kwargs[arg])
 
     aliasdict = AliasSystem(
+        A=Alias(kwargs.pop("A", None), name="annotation", typeset=_contour_text),
         N=Alias(no_clip, name="no_clip"),
     ).add_common(
         B=frame,
+        l=kwargs.pop("l", None),
         J=projection,
         R=region,
         V=verbose,

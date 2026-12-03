@@ -175,7 +175,7 @@ def wiggle(
                 prefix="+a",
                 mapping={"left": "l", "right": "r"},
             ),
-            Alias(label, name="label", prefix="+l"),
+            Alias(label, name="label", prefix="+l", typeset=True),
         ],
         G=[
             Alias(positive_fill, name="positive_fill", suffix="+p"),

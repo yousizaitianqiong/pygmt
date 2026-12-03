@@ -10,6 +10,7 @@ from pygmt.alias import Alias, AliasSystem
 from pygmt.clib import Session
 from pygmt.exceptions import GMTValueError
 from pygmt.helpers import build_arg_list, fmt_docstring, use_alias
+from pygmt.helpers._text import _symbol_text
 from pygmt.params import Axis, Frame, Pattern
 from pygmt.params.frame import _Axes
 
@@ -72,7 +73,7 @@ def _ternary_frame(frame):
     pygmt.exceptions.GMTValueError: ...
     """
     if isinstance(frame, Axis):
-        axis_str = str(frame)
+        axis_str = Alias(frame)._value
         if axis_str:
             return [axis_str, ""]
         return axis_str
@@ -229,10 +230,11 @@ def ternary(
     labels = _labels if any(v != "-" for v in _labels) else None
 
     aliasdict = AliasSystem(
+        S=Alias(kwargs.pop("S", None), name="style", typeset=_symbol_text),
         C=Alias(cmap, name="cmap"),
         G=Alias(fill, name="fill"),
         JX=Alias(width, name="width"),
-        L=Alias(labels, name="alabel/blabel/clabel", sep="/", size=3),
+        L=Alias(labels, name="alabel/blabel/clabel", sep="/", size=3, typeset=True),
         N=Alias(no_clip, name="no_clip"),
         W=Alias(pen, name="pen"),
     ).add_common(

@@ -16,6 +16,7 @@ from pygmt.helpers import (
     is_nonstr_iter,
     use_alias,
 )
+from pygmt.helpers._text import _symbol_text
 from pygmt.params import Axis, Frame
 from pygmt.src._common import _data_geometry_is_point
 
@@ -303,12 +304,14 @@ def plot3d(  # ruff: ignore[too-many-branches]
         kwargs["S"] = "u0.2c"
 
     aliasdict = AliasSystem(
+        S=Alias(kwargs.pop("S", None), name="style", typeset=_symbol_text),
         A=Alias(straight_line, name="straight_line"),
         C=Alias(cmap, name="cmap"),
         Jz=Alias(zscale, name="zscale"),
         JZ=Alias(zsize, name="zsize"),
     ).add_common(
         B=frame,
+        l=kwargs.pop("l", None),
         J=projection,
         R=region,
         V=verbose,

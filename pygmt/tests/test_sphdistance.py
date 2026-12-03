@@ -2,15 +2,12 @@
 Test pygmt.sphdistance.
 """
 
-from pathlib import Path
-
 import numpy as np
 import numpy.testing as npt
 import pytest
 from pygmt import sphdistance
 from pygmt.enums import GridRegistration, GridType
 from pygmt.exceptions import GMTParameterError
-from pygmt.helpers import GMTTempFile
 
 
 @pytest.fixture(scope="module", name="array")
@@ -38,16 +35,17 @@ def test_sphdistance_xy_inputs():
     npt.assert_allclose(temp_grid.mean(), 62469.17)
 
 
-def test_sphdistance_outgrid(array):
+@pytest.mark.parametrize("name", ["cells.nc", "cell's `grid`.nc"])
+def test_sphdistance_outgrid(array, tmp_path, name):
     """
     Test sphdistance with a set outgrid.
     """
-    with GMTTempFile(suffix=".nc") as tmpfile:
-        result = sphdistance(
-            data=array, outgrid=tmpfile.name, spacing=1, region=[82, 87, 22, 24]
-        )
-        assert result is None  # return value is None
-        assert Path(tmpfile.name).stat().st_size > 0  # check that outgrid exists
+    path = tmp_path / name
+    result = sphdistance(
+        data=array, outgrid=path, spacing=[1, 1], region=[82, 87, 22, 24]
+    )
+    assert result is None
+    assert path.stat().st_size > 0
 
 
 @pytest.mark.benchmark

@@ -2,13 +2,15 @@
 The PyGMT alias system to convert PyGMT's long-form arguments to GMT's short-form.
 """
 
+import os
 import warnings
 from collections import UserDict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Literal
 
 from pygmt.exceptions import GMTParameterError, GMTValueError
-from pygmt.helpers.utils import is_given, is_nonstr_iter, sequence_join
+from pygmt.helpers._text import _frame_text, _legend_text, _TextArgument
+from pygmt.helpers.utils import _option_value, is_given, is_nonstr_iter, sequence_join
 
 
 def _to_string(
@@ -140,12 +142,20 @@ def _to_string(
     ... )
     '2010-01-01/2010-03-01T00:00:00.000000/2015-01-01T12:00:00.123456/2005-01-01T08:00:00.000000000'
     """
+    # Parameter classes themselves use Alias to format their fields.
+    from pygmt.params.base import BaseParam  # ruff: ignore[import-outside-top-level]
+
+    if isinstance(value, BaseParam):
+        parts = value._values
+        value = parts if is_nonstr_iter(value) else _TextArgument.concatenate(parts)
     # None and False are converted to None.
     if not is_given(value):
         return None
     # True is converted to an empty string with the optional prefix and suffix.
     if value is True:
         return f"{prefix}{suffix}"
+    if isinstance(value, os.PathLike):
+        value = os.fsdecode(value)
     # Any non-sequence value is converted to a string.
     if not is_nonstr_iter(value):
         if mapping:
@@ -156,16 +166,25 @@ def _to_string(
                     choices=mapping.keys(),
                 )
             value = mapping.get(value, value)
-        return f"{prefix}{value}{suffix}"
+        return _TextArgument.concatenate([prefix, _option_value(value), suffix])
 
     # Return the sequence if separator is not specified for options like '-B'.
     # True in a sequence will be converted to an empty string.
     if sep is None:
-        return [str(item) if item is not True else "" for item in value]
+        return [_option_value(item) for item in value]
     # Join the sequence of values with the separator.
     # "prefix", "suffix", and "mapping" are ignored. We can enable them when needed.
     _value = sequence_join(value, sep=sep, size=size, ndim=ndim, name=name)
     return _value if is_nonstr_iter(_value) else f"{prefix}{_value}{suffix}"
+
+
+def _mark_strings(value, mark):
+    """
+    Apply a text marker to a raw string or a sequence of raw strings.
+    """
+    if isinstance(value, Sequence) and not isinstance(value, str):
+        return [mark(item) if isinstance(item, str) else item for item in value]
+    return mark(value) if isinstance(value, str) else value
 
 
 class Alias:
@@ -192,6 +211,9 @@ class Alias:
         If it is a sequence, it is the allowed sizes of the 1-D sequence.
     ndim
         The expected maximum number of dimensions of the sequence.
+    typeset
+        Mark the whole value as text to be typeset, or provide a function to mark the
+        text modifiers in a raw GMT string.
 
     Examples
     --------
@@ -222,8 +244,15 @@ class Alias:
         sep: Literal["/", ","] | None = None,
         size: int | Sequence[int] | None = None,
         ndim: int = 1,
+        typeset: bool | Callable[[str], str] = False,
     ):
         self.name = name
+        self._mark_text = None
+        if callable(typeset):
+            self._mark_text = typeset
+            value = _mark_strings(value, typeset)
+        elif typeset and not (prefix or suffix):
+            self._mark_text = _TextArgument.from_text
         self.prefix = prefix
         self.suffix = suffix
         self._value = _to_string(
@@ -236,6 +265,11 @@ class Alias:
             size=size,
             ndim=ndim,
         )
+        if typeset is True and isinstance(self._value, str):
+            text = self._value.removeprefix(prefix).removesuffix(suffix)
+            self._value = _TextArgument(
+                [(prefix, False), (text, True), (suffix, False)]
+            )
 
 
 class AliasSystem(UserDict):
@@ -325,7 +359,9 @@ class AliasSystem(UserDict):
                     # If has suffix and multiple values, return as list;
                     # else concatenate into a single string.
                     kwdict[option] = (
-                        values if has_suffix and len(values) > 1 else "".join(values)
+                        values
+                        if has_suffix and len(values) > 1
+                        else _TextArgument.concatenate(values)
                     )
             elif aliases._value is not None:  # A single Alias object and not None.
                 kwdict[option] = aliases._value
@@ -340,7 +376,9 @@ class AliasSystem(UserDict):
                 case "B":
                     # Mapping frame="none" to '-B+n'.
                     _value = "+n" if value == "none" else value
-                    alias = Alias(_value, name="frame")
+                    alias = Alias(_value, name="frame", typeset=_frame_text)
+                case "l":
+                    alias = Alias(value, name="label", typeset=_legend_text)
                 case "J":
                     alias = Alias(value, name="projection")
                 case "R":
@@ -400,7 +438,12 @@ class AliasSystem(UserDict):
             long_param_given = short_param in self
 
             # Update the dictionary with the short-form parameter anyway.
-            self[short_param] = value
+            alias = self.aliasdict.get(short_param)
+            self[short_param] = (
+                _mark_strings(value, alias._mark_text)
+                if isinstance(alias, Alias) and alias._mark_text is not None
+                else value
+            )
 
             # Long-form parameters do not exist.
             if not long_param_exists:

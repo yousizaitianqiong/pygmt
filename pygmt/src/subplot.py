@@ -18,6 +18,7 @@ from pygmt.helpers import (
     kwargs_to_strings,
     use_alias,
 )
+from pygmt.helpers._text import _mark_modifiers
 from pygmt.params import Axis, Box, Frame, Position
 from pygmt.src._common import _parse_position
 
@@ -112,7 +113,7 @@ def _alias_option_A(  # ruff: ignore[invalid-function-name]
         )
 
     return [
-        Alias(tag, name="tag"),
+        Alias(tag, name="tag", typeset=True),
         # tag_position's prefix is "+", not "+j" or "+J".
         Alias(_parse_position(tag_position), name="tag_position", prefix="+"),
         Alias(tag_box, name="tag_box"),
@@ -357,13 +358,16 @@ def subplot(
             autolabel=autolabel,
         ),
         M=Alias(margins, name="margins", sep="/", size=(2, 4)),
-        T=Alias(title, name="title"),
+        T=Alias(title, name="title", typeset=True),
     ).add_common(
         B=frame,
         J=projection,
         R=region,
         V=verbose,
     )
+    for key in ("SC", "SR"):
+        if key in kwargs:
+            kwargs[key] = _mark_modifiers(kwargs[key], modifiers="lspt", text="ls")
     aliasdict.merge(kwargs)
 
     # Configure FONT_TAG if tag_font is set
@@ -452,7 +456,9 @@ def set_panel(
 
     $verbose
     """
-    aliasdict = AliasSystem(A=Alias(tag, name="tag")).add_common(V=verbose)
+    aliasdict = AliasSystem(A=Alias(tag, name="tag", typeset=True)).add_common(
+        V=verbose
+    )
     aliasdict.merge(kwargs)
 
     args = ["set"]

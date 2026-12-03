@@ -103,7 +103,7 @@ def directional_rose(
         Td=[
             Alias(position, name="position"),
             Alias(width, name="width", prefix="+w"),
-            Alias(labels, name="labels", prefix="+l", sep=",", size=4),
+            Alias(labels, name="labels", prefix="+l", sep=",", size=4, typeset=True),
             Alias(fancy, name="fancy", prefix="+F" if upright_labels else "+f"),
         ],
     ).add_common(

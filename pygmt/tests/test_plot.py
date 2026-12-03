@@ -12,9 +12,29 @@ import xarray as xr
 from pygmt import Figure, which
 from pygmt.exceptions import GMTInvalidInput, GMTParameterError, GMTTypeError
 from pygmt.helpers import GMTTempFile
+from pygmt.helpers.testing import check_figures_equal
 from pygmt.params import Axis, Frame
 
 POINTS_DATA = Path(__file__).parent / "data" / "points.txt"
+
+
+@check_figures_equal()
+def test_plot_text_symbol():
+    """
+    Typeset the text of a letter symbol, as in the text symbols gallery example.
+    """
+    kwargs = {
+        "x": 1,
+        "y": 1,
+        "region": [0, 2, 0, 2],
+        "projection": "X4c",
+        "frame": True,
+    }
+    fig = Figure()
+    fig.plot(**kwargs, style="l0.5c+tπ", fill="black")
+    reference = Figure()
+    reference.plot(**kwargs, style=r"l0.5c+t@~\160@~", fill="black")
+    return reference, fig
 
 
 @pytest.fixture(scope="module", name="data")

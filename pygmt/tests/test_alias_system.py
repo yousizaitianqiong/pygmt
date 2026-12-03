@@ -109,6 +109,33 @@ def test_alias_system_common_parameter_frame():
     assert func(frame="none") == ["-B+n"]
 
 
+@pytest.mark.parametrize("config", [None, {"PS_CHAR_ENCODING": "ISO-8859-5"}])
+def test_alias_system_typeset_options(config):
+    """
+    A custom tick filename must not influence the encoding of the axis text.
+    """
+    filename = "Œ's +7 ticks"
+    options = AliasSystem(C=Alias(filename)).add_common(B=[f"pxc{filename}+lā", "y+uβ"])
+    encoding = "ISO-8859-4" if config is None else config["PS_CHAR_ENCODING"]
+    assert build_arg_list(options, confdict=config) == [
+        rf"-Bpxc{filename}+l\340",
+        r"-By+u@~\142@~",
+        f"-C{filename}",
+        f"--PS_CHAR_ENCODING={encoding}",
+    ]
+
+
+def test_alias_system_legend_text():
+    """
+    Encode the entry, heading and subheading, preserving the legend's pattern fill.
+    """
+    options = AliasSystem().add_common(l='"ā +g ā"+Hā+LC/ā+gpŒ\'s.png')
+    assert build_arg_list(options) == [
+        r"""-l"\340 +g \340"+H\340+LC/\340+gpŒ's.png""",
+        "--PS_CHAR_ENCODING=ISO-8859-4",
+    ]
+
+
 def test_alias_system_common_parameter_verbose():
     """
     Test that the alias system works with the 'verbose' parameter.

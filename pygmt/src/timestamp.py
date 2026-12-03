@@ -84,10 +84,10 @@ def timestamp(
 
     aliasdict = AliasSystem(
         U=[
-            Alias(label, name="label"),
+            Alias(label, name="label", typeset=True),
             Alias(justify, name="justify", prefix="+j"),
             Alias(offset, name="offset", prefix="+o", sep="/", size=2),
-            Alias(text, name="text", prefix="+t"),
+            Alias(text, name="text", prefix="+t", typeset=True),
         ]
     )
     aliasdict["T"] = ""  # Add '-T' to the "plot" module.

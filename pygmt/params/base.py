@@ -79,13 +79,18 @@ class BaseParam(ABC):
         Must be implemented in subclasses to define the parameters and their aliases.
         """
 
+    @property
+    def _values(self):
+        """
+        Formatted alias values, including text boundaries for use by other aliases.
+        """
+        return [alias._value for alias in self._aliases if alias._value is not None]
+
     def __str__(self):
         """
         String representation of the object that can be passed to GMT directly.
         """
-        return "".join(
-            [alias._value for alias in self._aliases if alias._value is not None]
-        )
+        return "".join(self._values)
 
     def __repr__(self):
         """

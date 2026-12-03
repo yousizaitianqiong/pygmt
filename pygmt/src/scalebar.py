@@ -127,7 +127,7 @@ def scalebar(
             ),
             Alias(scale_loc, name="scale_loc", prefix="+c", sep="/", size=2),
             Alias(fancy, name="fancy", prefix="+f"),
-            Alias(label, name="label", prefix="+l"),
+            Alias(label, name="label", prefix="+l", typeset=True),
             Alias(unit, name="unit", prefix="+u"),
             Alias(vertical, name="vertical", prefix="+v"),
         ],

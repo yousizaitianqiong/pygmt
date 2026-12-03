@@ -86,12 +86,12 @@ class Axis(BaseParam):
                 prefix="+e",
                 mapping={"lower": "l", "upper": "u"},
             ),
-            Alias(self.label, name="label", prefix="+l"),
-            Alias(self.alt_label, name="alt_label", prefix="+s"),
-            Alias(self.hlabel, name="hlabel", prefix="+L"),
-            Alias(self.alt_hlabel, name="alt_hlabel", prefix="+S"),
-            Alias(self.prefix, name="prefix", prefix="+p"),
-            Alias(self.unit, name="unit", prefix="+u"),
+            Alias(self.label, name="label", prefix="+l", typeset=True),
+            Alias(self.alt_label, name="alt_label", prefix="+s", typeset=True),
+            Alias(self.hlabel, name="hlabel", prefix="+L", typeset=True),
+            Alias(self.alt_hlabel, name="alt_hlabel", prefix="+S", typeset=True),
+            Alias(self.prefix, name="prefix", prefix="+p", typeset=True),
+            Alias(self.unit, name="unit", prefix="+u", typeset=True),
             Alias(self.angle, name="angle", prefix="+a"),
         ]
 
@@ -112,8 +112,8 @@ class _Axes(BaseParam):
         return [
             Alias(self.axes, name="axes"),
             Alias(self.fill, name="fill", prefix="+g"),
-            Alias(self.title, name="title", prefix="+t"),
-            Alias(self.subtitle, name="subtitle", prefix="+s"),
+            Alias(self.title, name="title", prefix="+t", typeset=True),
+            Alias(self.subtitle, name="subtitle", prefix="+s", typeset=True),
         ]
 
 
@@ -293,4 +293,4 @@ class Frame(BaseParam):
         ------
         The value of each alias in the class. None are excluded.
         """
-        yield from (alias._value for alias in self._aliases if alias._value is not None)
+        yield from map(str, self._values)

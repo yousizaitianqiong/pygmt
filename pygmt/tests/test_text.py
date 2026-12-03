@@ -11,7 +11,7 @@ from pygmt import Figure, config
 from pygmt.clib.session import __gmt_version__
 from pygmt.exceptions import GMTCLibError, GMTParameterError, GMTTypeError
 from pygmt.helpers import GMTTempFile
-from pygmt.helpers.testing import skip_if_no
+from pygmt.helpers.testing import check_figures_equal, skip_if_no
 from pygmt.params import Axis, Frame
 
 try:
@@ -481,6 +481,21 @@ def test_text_nonascii(encoding):
     fig.text(x=1, y=1, text="xytext:°α")  # ruff: ignore[ambiguous-unicode-character-string]
     fig.text(x=[5, 5], y=[3, 5], text=["xytext1:αζ∆❡", "xytext2:∑π∇✉"])
     return fig
+
+
+@pytest.mark.parametrize("location", [{"position": "MC"}, {"x": 2, "y": 1}])
+@check_figures_equal()
+def test_text_frame_encoding(location):
+    """
+    Use the same encoding for a frame label and the text placed on that frame.
+    """
+    kwargs = {"projection": "X4c/2c", "region": [0, 4, 0, 2], **location}
+    fig = Figure()
+    fig.text(**kwargs, frame="S+tā", text="Harbor's `tide`")
+    reference = Figure()
+    with config(PS_CHAR_ENCODING="ISO-8859-4"):
+        reference.text(**kwargs, frame=r"S+t\340", text=r"Harbor\047s \140tide\140")
+    return reference, fig
 
 
 @pytest.mark.mpl_image_compare

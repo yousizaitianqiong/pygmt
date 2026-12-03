@@ -137,6 +137,24 @@ def test_build_arg_list_invalid_output(outfile):
         build_arg_list({}, outfile=outfile)
 
 
+def test_build_arg_list_literal_options():
+    """
+    A filename or raw option must reach GMT unchanged, even if it resembles plot text.
+    """
+    # A formatted frame can also be used as a plain string in a different argument.
+    name = str(Frame(title="Œ'Brien `tide`"))
+    assert build_arg_list({"G": [Path(name), "plain", name], "F": f"+cMC+t{name}"}) == [
+        f"-F+cMC+t{name}",
+        f"-G{name}",
+        f"-G{name}",
+        "-Gplain",
+    ]
+    assert build_arg_list({"B": f"x+l{name}", "l": name}) == [
+        f"-Bx+l{name}",
+        f"-l{name}",
+    ]
+
+
 def test_args_in_kwargs():
     """
     Test that args_in_kwargs function returns correct Boolean responses.

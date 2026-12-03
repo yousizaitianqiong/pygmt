@@ -100,7 +100,7 @@ def _alias_option_D(  # ruff: ignore[invalid-function-name]
     width=None,
     orientation=None,
     reverse=False,
-    nan=False,
+    nan: str | bool = False,
     nan_position=None,
     fg_triangle=False,
     bg_triangle=False,
@@ -211,6 +211,7 @@ def _alias_option_D(  # ruff: ignore[invalid-function-name]
         Alias(
             nan,
             name="nan",
+            typeset=True,
             prefix="+n" if nan_position in {"start", None} else "+N",
         ),
         Alias(
@@ -260,7 +261,7 @@ def colorbar(
     annot_prefix: str | None = None,
     annot_unit: str | None = None,
     reverse: bool = False,
-    nan: bool = False,
+    nan: str | bool = False,
     nan_position: Literal["start", "end"] | None = None,
     bg_triangle: bool = False,
     fg_triangle: bool = False,

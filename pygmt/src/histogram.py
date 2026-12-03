@@ -479,6 +479,7 @@ def histogram(
         ),
     ).add_common(
         B=frame,
+        l=kwargs.pop("l", None),
         J=projection,
         R=region,
         V=verbose,

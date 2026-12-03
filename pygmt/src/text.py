@@ -11,14 +11,14 @@ from pygmt.alias import Alias, AliasSystem
 from pygmt.clib import Session
 from pygmt.exceptions import GMTParameterError, GMTTypeError
 from pygmt.helpers import (
-    _check_encoding,
-    build_arg_list,
     data_kind,
     fmt_docstring,
     is_nonstr_iter,
     non_ascii_to_octal,
     use_alias,
 )
+from pygmt.helpers._text import _mark_modifiers, _TextArgument
+from pygmt.helpers.utils import _build_option_list, _input_files
 from pygmt.params import Axis, Frame, Pattern
 
 __doctest_skip__ = ["text"]
@@ -276,7 +276,6 @@ def text(  # ruff: ignore[too-many-branches, too-many-statements]
         elif isinstance(arg, int | float | str):
             kwargs["F"] += f"{flag}{arg}"
 
-    confdict = {}
     data = None
     if kind == "empty":
         data = {"x": x, "y": y}
@@ -297,16 +296,12 @@ def text(  # ruff: ignore[too-many-branches, too-many-statements]
             transparency = True
 
         # Append text to the last column. Text must be passed in as str type.
-        text = np.asarray(text, dtype=np.str_)
-        if (encoding := _check_encoding("".join(text.flatten()))) != "ascii":
-            text = np.vectorize(non_ascii_to_octal, excluded="encoding")(
-                text, encoding=encoding
-            )
-            confdict["PS_CHAR_ENCODING"] = encoding
-        data["text"] = text
+        data["text"] = np.asarray(text, dtype=np.str_)
     else:
         if isinstance(position, str):
-            kwargs["F"] += f"+c{position}+t{text}"
+            kwargs["F"] = _TextArgument(
+                [(f"{kwargs['F']}+c{position}+t", False), (str(text), True)]
+            )
 
         for arg, _, name in [*array_args, (transparency, "", "transparency")]:
             if is_nonstr_iter(arg):
@@ -330,7 +325,18 @@ def text(  # ruff: ignore[too-many-branches, too-many-statements]
         p=perspective,
         t=transparency,
     )
+    if "F" in kwargs:
+        kwargs["F"] = _mark_modifiers(kwargs["F"], modifiers="Aafjclhrtz", text="t")
     aliasdict.merge(kwargs)
+
+    # Frame labels and text records are typeset by the same GMT command.
+    options, encoding = _build_option_list(
+        aliasdict, text="".join(data["text"].flat) if data is not None else ""
+    )
+    if data is not None and encoding != "ascii":
+        data["text"] = np.vectorize(non_ascii_to_octal, excluded="encoding")(
+            data["text"], encoding=encoding
+        )
 
     self._activate_figure()
     with Session() as lib:
@@ -339,5 +345,5 @@ def text(  # ruff: ignore[too-many-branches, too-many-statements]
         ) as vintbl:
             lib.call_module(
                 module="text",
-                args=build_arg_list(aliasdict, infile=vintbl, confdict=confdict),
+                args=[*_input_files(vintbl), *options],
             )

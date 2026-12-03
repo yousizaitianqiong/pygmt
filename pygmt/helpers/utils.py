@@ -21,6 +21,7 @@ import xarray as xr
 from pygmt._typing import PathLike
 from pygmt.encodings import charset
 from pygmt.exceptions import GMTInvalidInput, GMTValueError
+from pygmt.helpers._text import _TextArgument
 
 # Type hints for the list of encodings supported by PyGMT.
 Encoding = Literal[
@@ -482,7 +483,81 @@ def non_ascii_to_octal(argstr: str, encoding: Encoding = "ISOLatin1+") -> str:
     return argstr.translate(str.maketrans(mapping))
 
 
-def build_arg_list(  # ruff: ignore[too-many-branches]
+def _option_value(value) -> str:
+    """
+    Format one option value, using the filesystem representation of path objects.
+    """
+    if isinstance(value, _TextArgument):
+        return value
+    if isinstance(value, os.PathLike):
+        return os.fsdecode(value)
+    return "" if value is True else str(value)
+
+
+def _build_option_list(
+    kwdict, confdict=None, text: str = ""
+) -> tuple[list[str], Encoding]:
+    """
+    Format options, choosing one encoding for their marked text and any text records.
+    """
+    gmt_args: list[str] = []
+    for key, value in kwdict.items():
+        if len(key) > 2:  # Raise an exception for unrecognized options
+            msg = f"Unrecognized parameter {key!r}."
+            raise GMTInvalidInput(msg)
+        if is_given(value):
+            values = (
+                value
+                if not isinstance(value, os.PathLike) and is_nonstr_iter(value)
+                else [value]
+            )
+            gmt_args.extend(
+                _TextArgument.concatenate([f"-{key}", _option_value(item)])
+                for item in values
+            )
+
+    gmt_args = sorted(gmt_args)
+
+    # Files, styles and other literal values do not participate in encoding selection.
+    text += "".join(
+        part
+        for arg in gmt_args
+        if isinstance(arg, _TextArgument)
+        for part, typeset in arg.parts
+        if typeset
+    )
+    encoding = _check_encoding(text)
+    if encoding != "ascii":
+        gmt_args = [
+            "".join(
+                non_ascii_to_octal(part, encoding) if typeset else part
+                for part, typeset in arg.parts
+            )
+            if isinstance(arg, _TextArgument)
+            else arg
+            for arg in gmt_args
+        ]
+        if not (confdict and "PS_CHAR_ENCODING" in confdict):
+            gmt_args.append(f"--PS_CHAR_ENCODING={encoding}")
+
+    if confdict:
+        gmt_args.extend(f"--{key}={value}" for key, value in confdict.items())
+
+    return gmt_args, encoding
+
+
+def _input_files(infile: PathLike | Sequence[PathLike] | None) -> list[str]:
+    """
+    Format the positional input files before the options.
+    """
+    if not infile:
+        return []
+    if isinstance(infile, str | os.PathLike):
+        return [os.fsdecode(infile)]
+    return [os.fsdecode(file) for file in infile]
+
+
+def build_arg_list(
     kwdict: Mapping[str, Any],
     confdict: Mapping[str, Any] | None = None,
     infile: PathLike | Sequence[PathLike] | None = None,
@@ -494,6 +569,9 @@ def build_arg_list(  # ruff: ignore[too-many-branches]
     Make sure all values in ``kwdict`` have been previously converted to a string
     representation using the ``kwargs_to_strings`` decorator. The only exceptions are
     ``True``, ``False`` and ``None``.
+
+    Option values are passed literally unless a plotting wrapper marks text for
+    typesetting. Only that text participates in PostScript encoding selection.
 
     Any remaining lists or tuples will be interpreted as multiple entries for the same
     parameter. For example, the kwargs entry ``"B": ["xa", "yaf"]`` will be
@@ -530,8 +608,8 @@ def build_arg_list(  # ruff: ignore[too-many-branches]
     ['-B', '-B+tTitle']
     >>> build_arg_list(dict(F='+t"Empty Spaces"'))
     ['-F+t"Empty Spaces"']
-    >>> build_arg_list(dict(l="'Void Space'"))
-    ['-l\\234Void Space\\234', '--PS_CHAR_ENCODING=ISOLatin1+']
+    >>> build_arg_list(dict(G="cell's.nc"))
+    ["-Gcell's.nc"]
     >>> print(
     ...     build_arg_list(
     ...         dict(A="0", B=True, C="rainbow"),
@@ -550,57 +628,21 @@ def build_arg_list(  # ruff: ignore[too-many-branches]
     ...     )
     ... )
     ['f1.txt', 'f2.txt', '-A0', '-B', '--FORMAT_DATE_MAP=o dd', '->out.txt']
-    >>> build_arg_list(dict(B="12ABāβ①②"))
-    ['-B12AB\\340@~\\142@~@%34%\\254@%%@%34%\\255@%%', '--PS_CHAR_ENCODING=ISO-8859-4']
-    >>> build_arg_list(dict(B="12ABāβ①②"), confdict=dict(PS_CHAR_ENCODING="ISO-8859-5"))
-    ['-B12AB\\340@~\\142@~@%34%\\254@%%@%34%\\255@%%', '--PS_CHAR_ENCODING=ISO-8859-5']
     >>> print(build_arg_list(dict(R="1/2/3/4", J="X4i", watre=True)))
     Traceback (most recent call last):
       ...
     pygmt.exceptions.GMTInvalidInput: Unrecognized parameter 'watre'.
     """
-    gmt_args = []
-    for key, value in kwdict.items():
-        if len(key) > 2:  # Raise an exception for unrecognized options
-            msg = f"Unrecognized parameter {key!r}."
-            raise GMTInvalidInput(msg)
-        if not is_given(value):
-            pass
-        elif value is True:
-            gmt_args.append(f"-{key}")
-        elif is_nonstr_iter(value):
-            gmt_args.extend(
-                f"-{key}{_value}" if _value is not True else f"-{key}"
-                for _value in value
-            )
-        else:
-            gmt_args.append(f"-{key}{value}")
-
-    gmt_args = sorted(gmt_args)
-
-    # Convert non-ASCII characters (if any) in the arguments to octal codes and set
-    # --PS_CHAR_ENCODING=encoding if necessary
-    if (encoding := _check_encoding("".join(gmt_args))) != "ascii":
-        gmt_args = [non_ascii_to_octal(arg, encoding=encoding) for arg in gmt_args]
-        if not (confdict and "PS_CHAR_ENCODING" in confdict):
-            gmt_args.append(f"--PS_CHAR_ENCODING={encoding}")
-
-    if confdict:
-        gmt_args.extend(f"--{key}={value}" for key, value in confdict.items())
-
-    if infile:  # infile can be a single file or a list of files
-        if isinstance(infile, str | os.PathLike):
-            gmt_args = [os.fspath(infile), *gmt_args]
-        else:
-            gmt_args = [os.fspath(_file) for _file in infile] + gmt_args
+    options, _ = _build_option_list(kwdict, confdict)
+    gmt_args = [*_input_files(infile), *options]
     if outfile is not None:
         if (
             not isinstance(outfile, str | os.PathLike)
-            or os.fspath(outfile) in {"", ".", ".."}
-            or os.fspath(outfile).endswith(("/", "\\"))
+            or os.fsdecode(outfile) in {"", ".", ".."}
+            or os.fsdecode(outfile).endswith(("/", "\\"))
         ):
             raise GMTValueError(outfile, description="output file name")
-        gmt_args.append(f"->{os.fspath(outfile)}")
+        gmt_args.append(f"->{os.fsdecode(outfile)}")
     return gmt_args
 
 

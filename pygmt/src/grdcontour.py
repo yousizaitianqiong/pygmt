@@ -7,7 +7,7 @@ from typing import Literal
 
 import xarray as xr
 from pygmt._typing import PathLike
-from pygmt.alias import AliasSystem
+from pygmt.alias import Alias, AliasSystem
 from pygmt.clib import Session
 from pygmt.helpers import (
     build_arg_list,
@@ -16,6 +16,7 @@ from pygmt.helpers import (
     kwargs_to_strings,
     use_alias,
 )
+from pygmt.helpers._text import _contour_text
 from pygmt.params import Axis, Frame
 
 __doctest_skip__ = ["grdcontour"]
@@ -157,8 +158,11 @@ def grdcontour(
             else:  # Multiple levels
                 kwargs[arg] = ",".join(f"{item}" for item in kwargs[arg])
 
-    aliasdict = AliasSystem().add_common(
+    aliasdict = AliasSystem(
+        A=Alias(kwargs.pop("A", None), name="annotation", typeset=_contour_text),
+    ).add_common(
         B=frame,
+        l=kwargs.pop("l", None),
         J=projection,
         R=region,
         V=verbose,

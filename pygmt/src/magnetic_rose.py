@@ -126,11 +126,13 @@ def magnetic_rose(
         Tm=[
             Alias(position, name="position"),
             Alias(width, name="width", prefix="+w"),
-            Alias(labels, name="labels", prefix="+l", sep=",", size=4),
+            Alias(labels, name="labels", prefix="+l", sep=",", size=4, typeset=True),
             Alias(outer_pen, name="outer_pen", prefix="+p"),
             Alias(inner_pen, name="inner_pen", prefix="+i"),
             Alias(declination, name="declination", prefix="+d"),
-            Alias(declination_label, name="declination_label", prefix="/"),
+            Alias(
+                declination_label, name="declination_label", prefix="/", typeset=True
+            ),
             Alias(intervals, name="intervals", prefix="+t", sep="/", size=(3, 6)),
         ],
     ).add_common(
