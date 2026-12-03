@@ -238,6 +238,7 @@ def image(
         B=frame,
         J=projection,
         R=region,
+        U=kwargs.pop("U", None),
         V=verbose,
         c=panel,
         p=perspective,

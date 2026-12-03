@@ -9,6 +9,7 @@ from pygmt._typing import AnchorCode, PathLike, TableLike
 from pygmt.alias import Alias, AliasSystem
 from pygmt.clib import Session
 from pygmt.helpers import build_arg_list, fmt_docstring, use_alias
+from pygmt.helpers._text import _map_scale_text
 from pygmt.params import Axis, Frame, Pattern, Position
 from pygmt.src._common import _parse_position
 
@@ -167,7 +168,7 @@ def wiggle(
 
     aliasdict = AliasSystem(
         D=[
-            Alias(position, name="position"),
+            Alias(position, name="position", typeset=_map_scale_text),
             Alias(length, name="length", prefix="+w"),
             Alias(
                 label_alignment,
@@ -192,7 +193,7 @@ def wiggle(
         p=perspective,
         t=transparency,
     )
-    aliasdict.merge(kwargs)
+    aliasdict.merge(kwargs, D=_map_scale_text)
 
     self._activate_figure()
     with Session() as lib:

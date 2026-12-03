@@ -142,6 +142,7 @@ def logo(
     ).add_common(
         J=projection,
         R=region,
+        U=kwargs.pop("U", None),
         V=verbose,
         c=panel,
         p=perspective,

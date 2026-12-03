@@ -18,7 +18,11 @@ from pygmt.helpers import (
     kwargs_to_strings,
     use_alias,
 )
-from pygmt.helpers._text import _mark_modifiers
+from pygmt.helpers._text import (
+    _subplot_axis_text,
+    _subplot_layout_text,
+    _subplot_tag_text,
+)
 from pygmt.params import Axis, Box, Frame, Position
 from pygmt.src._common import _parse_position
 
@@ -82,7 +86,7 @@ def _alias_option_A(  # ruff: ignore[invalid-function-name]
                 ),
                 reason="'autolabel' is specified using a unrecommend GMT command string syntax.",
             )
-        return Alias(autolabel, name="autolabel")
+        return Alias(autolabel, name="autolabel", typeset=_subplot_tag_text)
 
     # Validate tag_box if provided.
     if tag_box:
@@ -365,10 +369,15 @@ def subplot(
         R=region,
         V=verbose,
     )
-    for key in ("SC", "SR"):
-        if key in kwargs:
-            kwargs[key] = _mark_modifiers(kwargs[key], modifiers="lspt", text="ls")
-    aliasdict.merge(kwargs)
+    aliasdict.merge(
+        kwargs,
+        A=_subplot_tag_text,
+        S=_subplot_layout_text,
+        SC=_subplot_axis_text,
+        Sc=_subplot_axis_text,
+        SR=_subplot_axis_text,
+        Sr=_subplot_axis_text,
+    )
 
     # Configure FONT_TAG if tag_font is set
     confdict = {"FONT_TAG": tag_font} if tag_font is not None else {}

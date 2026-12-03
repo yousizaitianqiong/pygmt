@@ -21,7 +21,7 @@ import xarray as xr
 from pygmt._typing import PathLike
 from pygmt.encodings import charset
 from pygmt.exceptions import GMTInvalidInput, GMTValueError
-from pygmt.helpers._text import _TextArgument
+from pygmt.helpers._text import _PrintfLiteral, _TextArgument
 
 # Type hints for the list of encodings supported by PyGMT.
 Encoding = Literal[
@@ -494,6 +494,14 @@ def _option_value(value) -> str:
     return "" if value is True else str(value)
 
 
+def _encode_text_part(part: str, encoding: Encoding) -> str:
+    """
+    Escape percent signs introduced by PostScript font switches in a printf literal.
+    """
+    encoded = non_ascii_to_octal(part, encoding)
+    return encoded.replace("%", "%%") if isinstance(part, _PrintfLiteral) else encoded
+
+
 def _build_option_list(
     kwdict, confdict=None, text: str = ""
 ) -> tuple[list[str], Encoding]:
@@ -530,7 +538,7 @@ def _build_option_list(
     if encoding != "ascii":
         gmt_args = [
             "".join(
-                non_ascii_to_octal(part, encoding) if typeset else part
+                _encode_text_part(part, encoding) if typeset else part
                 for part, typeset in arg.parts
             )
             if isinstance(arg, _TextArgument)

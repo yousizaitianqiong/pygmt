@@ -9,8 +9,26 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Literal
 
 from pygmt.exceptions import GMTParameterError, GMTValueError
-from pygmt.helpers._text import _frame_text, _legend_text, _TextArgument
+from pygmt.helpers._text import (
+    _frame_text,
+    _legend_text,
+    _TextArgument,
+    _timestamp_text,
+)
 from pygmt.helpers.utils import _option_value, is_given, is_nonstr_iter, sequence_join
+
+
+def _param_value(value):
+    """
+    Preserve the text fields of a structured parameter in either spelling of an option.
+    """
+    # Parameter classes themselves use Alias to format their fields.
+    from pygmt.params.base import BaseParam  # ruff: ignore[import-outside-top-level]
+
+    if isinstance(value, BaseParam):
+        parts = value._values
+        return parts if is_nonstr_iter(value) else _TextArgument.concatenate(parts)
+    return value
 
 
 def _to_string(
@@ -142,12 +160,7 @@ def _to_string(
     ... )
     '2010-01-01/2010-03-01T00:00:00.000000/2015-01-01T12:00:00.123456/2005-01-01T08:00:00.000000000'
     """
-    # Parameter classes themselves use Alias to format their fields.
-    from pygmt.params.base import BaseParam  # ruff: ignore[import-outside-top-level]
-
-    if isinstance(value, BaseParam):
-        parts = value._values
-        value = parts if is_nonstr_iter(value) else _TextArgument.concatenate(parts)
+    value = _param_value(value)
     # None and False are converted to None.
     if not is_given(value):
         return None
@@ -184,7 +197,7 @@ def _mark_strings(value, mark):
     """
     if isinstance(value, Sequence) and not isinstance(value, str):
         return [mark(item) if isinstance(item, str) else item for item in value]
-    return mark(value) if isinstance(value, str) else value
+    return mark(value) if isinstance(value, str) else _param_value(value)
 
 
 class Alias:
@@ -383,6 +396,8 @@ class AliasSystem(UserDict):
                     alias = Alias(value, name="projection")
                 case "R":
                     alias = Alias(value, name="region", sep="/", size=(4, 6))
+                case "U":
+                    alias = Alias(value, typeset=_timestamp_text)
                 case "V":
                     alias = Alias(
                         value,
@@ -424,12 +439,13 @@ class AliasSystem(UserDict):
                 self[key] = alias._value
         return self
 
-    def merge(self, kwargs: Mapping[str, Any]):
+    def merge(self, kwargs: Mapping[str, Any], **typeset: Callable[[str], str]):
         """
         Update the dictionary with additional keyword arguments.
 
         This method is necessary to allow users to use the single-letter parameters for
-        option flags that are not aliased.
+        option flags that are not aliased. A module may supply text markers for raw
+        options assembled from multiple long-form parameters.
         """
         # Loop over short-form parameters passed via kwargs.
         for short_param, value in kwargs.items():
@@ -439,11 +455,10 @@ class AliasSystem(UserDict):
 
             # Update the dictionary with the short-form parameter anyway.
             alias = self.aliasdict.get(short_param)
-            self[short_param] = (
-                _mark_strings(value, alias._mark_text)
-                if isinstance(alias, Alias) and alias._mark_text is not None
-                else value
+            mark = typeset.get(
+                short_param, alias._mark_text if isinstance(alias, Alias) else None
             )
+            self[short_param] = _mark_strings(value, mark) if mark else value
 
             # Long-form parameters do not exist.
             if not long_param_exists:

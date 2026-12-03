@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from pygmt import Figure
 from pygmt.datasets import load_sample_data
+from pygmt.helpers.testing import check_figures_equal
 from pygmt.params import Axis, Frame
 
 
@@ -207,3 +208,21 @@ def test_rose_bools(data_fractures_compilation):
         shift=False,
     )
     return fig
+
+
+@check_figures_equal()
+def test_rose_orientation_labels():
+    """
+    The four directional labels are typeset on a rose diagram.
+    """
+    reference, actual = Figure(), Figure()
+    for fig, label in ((reference, r"@~\160@~"), (actual, "π")):
+        fig.rose(
+            length=[1, 2, 1],
+            azimuth=[20, 100, 210],
+            region=[0, 3, 0, 360],
+            diameter="6c",
+            frame="a",
+            labels=f"W,E,S,{label}",
+        )
+    return reference, actual

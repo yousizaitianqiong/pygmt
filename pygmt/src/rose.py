@@ -256,7 +256,10 @@ def rose(
     >>> fig.show()
 
     """
-    aliasdict = AliasSystem(C=Alias(cmap, name="cmap")).add_common(
+    aliasdict = AliasSystem(
+        C=Alias(cmap, name="cmap"),
+        L=Alias(kwargs.pop("L", None), name="labels", typeset=True),
+    ).add_common(
         B=frame,
         R=region,
         V=verbose,

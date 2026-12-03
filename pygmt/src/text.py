@@ -17,7 +17,7 @@ from pygmt.helpers import (
     non_ascii_to_octal,
     use_alias,
 )
-from pygmt.helpers._text import _mark_modifiers, _TextArgument
+from pygmt.helpers._text import _text_format
 from pygmt.helpers.utils import _build_option_list, _input_files
 from pygmt.params import Axis, Frame, Pattern
 
@@ -33,7 +33,7 @@ __doctest_skip__ = ["text"]
     it="use_word",
     w="wrap",
 )
-def text(  # ruff: ignore[too-many-branches, too-many-statements]
+def text(  # ruff: ignore[too-many-branches]
     self,
     textfiles: PathLike | TableLike | None = None,
     x=None,
@@ -299,9 +299,7 @@ def text(  # ruff: ignore[too-many-branches, too-many-statements]
         data["text"] = np.asarray(text, dtype=np.str_)
     else:
         if isinstance(position, str):
-            kwargs["F"] = _TextArgument(
-                [(f"{kwargs['F']}+c{position}+t", False), (str(text), True)]
-            )
+            kwargs["F"] += f"+c{position}+t{text}"
 
         for arg, _, name in [*array_args, (transparency, "", "transparency")]:
             if is_nonstr_iter(arg):
@@ -325,9 +323,7 @@ def text(  # ruff: ignore[too-many-branches, too-many-statements]
         p=perspective,
         t=transparency,
     )
-    if "F" in kwargs:
-        kwargs["F"] = _mark_modifiers(kwargs["F"], modifiers="Aafjclhrtz", text="t")
-    aliasdict.merge(kwargs)
+    aliasdict.merge(kwargs, F=_text_format)
 
     # Frame labels and text records are typeset by the same GMT command.
     options, encoding = _build_option_list(

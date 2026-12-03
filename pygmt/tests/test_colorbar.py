@@ -5,6 +5,7 @@ Test Figure.colorbar.
 import pytest
 from pygmt import Figure
 from pygmt.exceptions import GMTParameterError
+from pygmt.helpers.testing import check_figures_equal
 from pygmt.params import Axis
 from pygmt.params.position import Position
 
@@ -69,3 +70,19 @@ def test_image_position_mixed_syntax():
         fig.colorbar(cmap="gmt/rainbow", position="x0/0", move_text="label")
     with pytest.raises(GMTParameterError):
         fig.colorbar(cmap="gmt/rainbow", position="x0/0", label_as_column=True)
+
+
+@pytest.mark.parametrize(
+    ("option", "argument"),
+    [("D", "jMC+w3c/0.4c+h+n{}"), ("position", "jMC+w3c/0.4c+h+N{}"), ("S", "+x{}")],
+)
+@check_figures_equal()
+def test_colorbar_modifier_labels(option, argument):
+    """
+    Typeset NaN and axis labels supplied in a raw colorbar option.
+    """
+    reference, actual = Figure(), Figure()
+    for fig, label in ((reference, r"@~\160@~"), (actual, "π")):
+        fig.basemap(region=[0, 10, 0, 4], projection="X8c/4c", frame=True)
+        fig.colorbar(cmap="turbo", **{option: argument.format(label)})
+    return reference, actual

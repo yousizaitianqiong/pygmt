@@ -4,6 +4,7 @@ Keep text to be typeset separate from literal GMT option values.
 
 import re
 from collections.abc import Sequence
+from functools import partial
 
 
 class _TextArgument(str):
@@ -38,15 +39,12 @@ class _TextArgument(str):
         return cls(parts)
 
 
-def _mark_modifiers(value, *, modifiers, text, leading=False, once=False):
+def _split_modifiers(value, modifiers, *, once=False, terminal=None):
     """
-    Mark the payloads of text modifiers in an already formatted GMT option.
+    Yield (modifier, payload) pairs, including the option's leading argument.
     """
-    if not isinstance(value, str) or isinstance(value, _TextArgument):
-        return value
-    parts = []
     start = 0
-    typeset = leading
+    modifier = ""
     seen = set()
     # GMT protects @+ (superscript) in -B. Other options also allow quoted or
     # backslash-escaped plus signs in a modifier's argument.
@@ -58,11 +56,152 @@ def _mark_modifiers(value, *, modifiers, text, leading=False, once=False):
         if code is None or (once and code in seen):
             continue
         seen.add(code)
-        parts.extend([(value[start : match.start()], typeset), (match[0], False)])
-        typeset = code in text
-        start = match.end()
-    parts.append((value[start:], typeset))
+        yield modifier, value[start : match.start()]
+        modifier, start = match[0], match.end()
+        if modifier == terminal:
+            break
+    yield modifier, value[start:]
+
+
+def _mark_modifiers(value, *, modifiers, text, leading=False, once=False):
+    """
+    Mark the payloads of text modifiers in an already formatted GMT option.
+    """
+    if not isinstance(value, str) or isinstance(value, _TextArgument):
+        return value
+    parts = []
+    for modifier, payload in _split_modifiers(value, modifiers, once=once):
+        typeset = modifier[1:] in text if modifier else leading
+        parts.extend([(modifier, False), (payload, typeset)])
     return _TextArgument(parts) if any(flag and part for part, flag in parts) else value
+
+
+class _PrintfLiteral(str):
+    """
+    Text inserted into a GMT printf format, where a literal percent sign is doubled.
+    """
+
+
+def _text_format(value):
+    """
+    Mark text in pstext -F. GMT treats everything after +t as fixed text, even +j.
+    """
+    if not isinstance(value, str) or isinstance(value, _TextArgument):
+        return value
+    parts = []
+    for modifier, payload in _split_modifiers(value, "Aafjclhrtz", terminal="+t"):
+        parts.append((modifier, False))
+        if modifier == "+z":
+            # The z column supplies a floating-point value. Preserve its conversion
+            # directive and existing %% escapes while preparing the surrounding text.
+            fields = re.split(
+                r"(%(?:%|(?:\d+\$)?[-+#0 ']*\d*(?:\.\d*)?l?[aAeEfFgG]))", payload
+            )
+            for i, field in enumerate(fields):
+                parts.append((field, False) if i % 2 else (_PrintfLiteral(field), True))
+        else:
+            parts.append((payload, modifier == "+t"))
+    return _TextArgument(parts)
+
+
+def _map_rose_text(value):
+    """
+    Mark cardinal labels and the label after +d<declination>/.
+    """
+    parts = []
+    for modifier, payload in _split_modifiers(value, "dfFijloptw"):
+        if modifier == "+d":
+            angle, slash, label = payload.partition("/")
+            parts.extend([(modifier + angle + slash, False), (label, True)])
+        else:
+            parts.extend([(modifier, False), (payload, modifier == "+l")])
+    return _TextArgument(parts)
+
+
+def _map_scale_text(value):
+    """
+    Mark the scale label. Without +w, GMT uses the older slash-separated syntax.
+    """
+    modifiers = "acfjlouwv" if "+w" in value else "fgjlpu"
+    return _mark_modifiers(value, modifiers=modifiers, text="l")
+
+
+_colorbar_position_text = partial(_mark_modifiers, modifiers="ehjmnNorvw", text="nN")
+_colorbar_annotation_text = partial(_mark_modifiers, modifiers="acnrsxy", text="xy")
+_subplot_axis_text = partial(_mark_modifiers, modifiers="lspt", text="ls")
+_subplot_tag_text = partial(
+    _mark_modifiers, modifiers="cgjJoprsRv", text="", leading=True
+)
+
+
+def _timestamp_text(value):
+    """
+    Mark the timestamp label and +t text, preserving its positioning arguments.
+    """
+    # GMT allows literal plus signs in a label, e.g. "A+constant". Only a valid
+    # justification, offset, +c switch or +t starts the modifier list.
+    first = re.search(r"\+(?:c(?=\+|$)|j[LCRBMT]{2}|o(?=[-+.0-9])|t)", value)
+    if first:
+        label = _TextArgument.from_text(value[: first.start()])
+        options = _mark_modifiers(value[first.start() :], modifiers="cjot", text="t")
+        return _TextArgument.concatenate([label, options])
+    # Also accept the old [just]/dx/dy[/label] form.
+    position = re.match(
+        r"(?:[TMB][LCR]|[LCR][TMB])?/[^/]*/[^/]*(?:/|$)", value, re.IGNORECASE
+    )
+    if position:
+        return _TextArgument([(position[0], False), (value[position.end() :], True)])
+    return _TextArgument.from_text(value)
+
+
+def _compass_text(value):
+    """
+    Mark declination and cardinal labels in the older position/size[/dec/label] syntax.
+    """
+    geometry, plus, intervals = value.partition("+")
+    fields = geometry.split("/", maxsplit=4)
+    if "+w" in value or len(fields) not in {3, 5}:
+        return _map_rose_text(value)
+    # The last field is a size or a declination label, optionally followed by :W,E,S,N:.
+    tail = fields.pop()
+    parts = [("/".join(fields) + "/", False)]
+    if tail.endswith(":") and ":" in tail[:-1]:
+        tail, labels = tail[:-1].rsplit(":", maxsplit=1)
+        parts.extend(
+            [(tail, len(fields) == 4), (":", False), (labels, True), (":", False)]
+        )
+    else:
+        parts.append((tail, len(fields) == 4))
+    parts.append((plus + intervals, False))
+    return _TextArgument(parts)
+
+
+def _map_rose_option(value):
+    """
+    Both basemap and coast accept -Td for a directional rose and -Tm for a compass.
+    """
+    if value.startswith("m"):
+        return _TextArgument.concatenate(["m", _compass_text(value[1:])])
+    return _map_rose_text(value) if value.startswith("d") else value
+
+
+def _subplot_layout_text(value):
+    """
+    GMT accepts C/c for a column and R/r for a row in the combined -S argument.
+    """
+    return (
+        _subplot_axis_text(value) if value.startswith(("C", "c", "R", "r")) else value
+    )
+
+
+def _contour_ticks_text(value):
+    """
+    Mark +l labels in -T[h|l][+a][+d<gap>/<length>][+l<labels>].
+    """
+    # In contour's GMT 4 syntax, -T can also name a triangulation index file.
+    if value.partition("+")[0] in {"", "-", "h", "l"}:
+        return _mark_modifiers(value, modifiers="adl", text="l")
+    return value
 
 
 def _frame_text(value):

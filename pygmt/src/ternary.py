@@ -245,6 +245,8 @@ def ternary(
         p=perspective,
         t=transparency,
     )
+    if isinstance(kwargs.get("B"), (Axis, Frame)):
+        kwargs["B"] = _ternary_frame(kwargs["B"])
     aliasdict.merge(kwargs)
 
     self._activate_figure()

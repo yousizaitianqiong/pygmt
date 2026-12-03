@@ -9,6 +9,12 @@ from typing import Literal
 from pygmt.alias import Alias, AliasSystem
 from pygmt.clib import Session
 from pygmt.helpers import build_arg_list, fmt_docstring, is_given
+from pygmt.helpers._text import (
+    _compass_text,
+    _map_rose_option,
+    _map_rose_text,
+    _map_scale_text,
+)
 from pygmt.params import Axis, Box, Frame
 
 
@@ -153,20 +159,21 @@ def basemap(
         F=Alias(box, name="box"),  # Deprecated.
         Jz=Alias(zscale, name="zscale"),
         JZ=Alias(zsize, name="zsize"),
-        L=Alias(map_scale, name="map_scale"),  # Deprecated.
-        Td=Alias(rose, name="rose"),  # Deprecated.
-        Tm=Alias(compass, name="compass"),  # Deprecated.
+        L=Alias(map_scale, name="map_scale", typeset=_map_scale_text),  # Deprecated.
+        Td=Alias(rose, name="rose", typeset=_map_rose_text),  # Deprecated.
+        Tm=Alias(compass, name="compass", typeset=_compass_text),  # Deprecated.
     ).add_common(
         B=frame,
         J=projection,
         R=region,
+        U=kwargs.pop("U", None),
         V=verbose,
         c=panel,
         f=coltypes,
         p=perspective,
         t=transparency,
     )
-    aliasdict.merge(kwargs)
+    aliasdict.merge(kwargs, T=_map_rose_option)
 
     self._activate_figure()
     with Session() as lib:

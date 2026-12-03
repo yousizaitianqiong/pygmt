@@ -6,9 +6,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import xarray as xr
 from pygmt import Figure
 from pygmt.exceptions import GMTTypeError
-from pygmt.helpers.testing import load_static_earth_relief
+from pygmt.helpers.testing import check_figures_equal, load_static_earth_relief
 
 TEST_CONTOUR_FILE = Path(__file__).parent / "data" / "contours.txt"
 
@@ -125,3 +126,28 @@ def test_grdcontour_fails():
     fig = Figure()
     with pytest.raises(GMTTypeError):
         fig.grdcontour(np.arange(20).reshape((4, 5)))
+
+
+@pytest.mark.parametrize("mode", ["", "-"])
+@check_figures_equal()
+def test_grdcontour_extrema_labels(mode):
+    """
+    Typeset labels on closed contours surrounding a local extremum.
+    """
+    coords = np.linspace(-3, 3, 41)
+    grid = xr.DataArray(
+        coords[:, None] ** 2 + coords[None, :] ** 2,
+        coords={"y": coords, "x": coords},
+        dims=("y", "x"),
+    )
+    reference, actual = Figure(), Figure()
+    for fig, label in ((reference, r"@~\160@~"), (actual, "π")):
+        fig.grdcontour(
+            grid=grid,
+            projection="X7c",
+            frame=True,
+            levels=2,
+            annotation="n",
+            T=f"{mode}+a+l{label},{label}",
+        )
+    return reference, actual

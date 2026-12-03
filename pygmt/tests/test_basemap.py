@@ -4,6 +4,7 @@ Test Figure.basemap.
 
 import pytest
 from pygmt import Figure
+from pygmt.helpers.testing import check_figures_equal
 from pygmt.params import Axis, Frame
 
 
@@ -196,3 +197,31 @@ def test_basemap_frame_none():
     fig.basemap(region=[0, 5, 0, 2], projection="X5c/2c", frame="none")
     fig.colorbar(cmap="google/turbo", frame="none")
     return fig
+
+
+@pytest.mark.parametrize(
+    ("module", "option", "argument"),
+    [
+        ("basemap", "map_scale", "jMC+w100k+f+l{}"),
+        ("coast", "map_scale", "jMC+w100k+f+l{}"),
+        ("basemap", "rose", "jMC+w2c+lW,E,S,{}"),
+        ("basemap", "compass", "jMC+w2c+d10/{}"),
+        ("basemap", "map_scale", "fx4c/2c/5/100k+llabel+constant {}"),
+        ("basemap", "T", "mx3c/2c/2c/5/{0}:W,E,S,{0}:"),
+        ("basemap", "U", "Survey+constant {0}+jMC+t{0}"),
+    ],
+)
+@check_figures_equal()
+def test_map_embellishment_text(module, option, argument):
+    """
+    Typeset the label in a map scale, rose or timestamp option.
+    """
+    reference, actual = Figure(), Figure()
+    for fig, label in ((reference, r"@~\160@~"), (actual, "π")):
+        kwargs = {option: argument.format(label)}
+        if module == "coast":
+            kwargs["shorelines"] = "0.5p"
+        getattr(fig, module)(
+            region=[0, 10, 0, 8], projection="M8c", frame=True, **kwargs
+        )
+    return reference, actual

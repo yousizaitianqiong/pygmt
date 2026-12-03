@@ -12,6 +12,7 @@ from pygmt.clib import Session
 from pygmt.clib.session import __gmt_version__
 from pygmt.exceptions import GMTValueError, GMTVersionError
 from pygmt.helpers import build_arg_list, fmt_docstring, is_given, use_alias
+from pygmt.helpers._text import _colorbar_annotation_text, _colorbar_position_text
 from pygmt.helpers.utils import is_nonstr_iter
 from pygmt.params import Axis, Box, Frame, Position
 from pygmt.src._common import _parse_position
@@ -199,7 +200,7 @@ def _alias_option_D(  # ruff: ignore[invalid-function-name]
             modifier_m += "c"
 
     return [
-        Alias(position, name="position"),
+        Alias(position, name="position", typeset=_colorbar_position_text),
         Alias(length, name="length", prefix="+w"),  # +wlength/width
         Alias(width, name="width", prefix="/"),
         Alias(
@@ -562,7 +563,7 @@ def colorbar(
         p=perspective,
         t=transparency,
     )
-    aliasdict.merge(kwargs)
+    aliasdict.merge(kwargs, D=_colorbar_position_text, S=_colorbar_annotation_text)
 
     self._activate_figure()
     with Session() as lib:

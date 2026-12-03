@@ -14,7 +14,7 @@ from pygmt.helpers import (
     is_nonstr_iter,
     use_alias,
 )
-from pygmt.helpers._text import _contour_text
+from pygmt.helpers._text import _contour_text, _contour_ticks_text
 from pygmt.params import Axis, Frame
 
 __doctest_skip__ = ["contour"]
@@ -204,7 +204,7 @@ def contour(
         p=perspective,
         t=transparency,
     )
-    aliasdict.merge(kwargs)
+    aliasdict.merge(kwargs, T=_contour_ticks_text)
 
     self._activate_figure()
     with Session() as lib:

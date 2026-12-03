@@ -5,6 +5,7 @@ Test Figure.subplot.
 import pytest
 from pygmt import Figure
 from pygmt.exceptions import GMTParameterError, GMTValueError
+from pygmt.helpers.testing import check_figures_equal
 from pygmt.params import Axis, Box, Frame, Position
 
 
@@ -216,3 +217,23 @@ def test_subplot_invalid_tag_position():
             nrows=1, ncols=1, tag_position=Position((1, 1), cstype="plotcoords")
         ):
             pass
+
+
+@pytest.mark.parametrize(("option", "side"), [("Sc", "b"), ("Sr", "l"), ("S", "cb")])
+@check_figures_equal()
+def test_subplot_shared_axis_label(option, side):
+    """
+    Typeset a shared axis label in GMT's combined and split layout options.
+    """
+    reference, actual = Figure(), Figure()
+    for fig, label in ((reference, r"@~\160@~"), (actual, "π")):
+        with fig.subplot(
+            nrows=1, ncols=1, figsize=("7c", "4c"), **{option: f"{side}+l{label}"}
+        ):
+            fig.basemap(
+                region=[0, 10, 0, 4],
+                projection="X?",
+                panel=True,
+                frame=["WSne", "xaf", "yaf"],
+            )
+    return reference, actual

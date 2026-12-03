@@ -6,6 +6,7 @@ import pytest
 from pygmt.alias import Alias, AliasSystem
 from pygmt.exceptions import GMTParameterError
 from pygmt.helpers import build_arg_list
+from pygmt.params import Axis, Frame
 
 
 def func(
@@ -160,3 +161,14 @@ def test_alias_system_common_parameter_panel():
     assert func(panel=(1, 2)) == ["-c1,2"]
     assert func(panel=1) == ["-c1"]
     assert func(panel="1,2") == ["-c1,2"]
+
+
+@pytest.mark.parametrize("frame", [Axis(label="π"), Frame(axes="WSen", title="π")])
+def test_alias_system_structured_frame_short(frame):
+    """
+    The raw -B alias and the frame parameter preserve the same typeset fields.
+    """
+    long_form = AliasSystem().add_common(B=frame)
+    with pytest.warns(SyntaxWarning, match="Short-form parameter 'B'"):
+        short_form = AliasSystem().add_common(B=None).merge({"B": frame})
+    assert build_arg_list(short_form) == build_arg_list(long_form)

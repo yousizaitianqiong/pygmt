@@ -16,7 +16,7 @@ from pygmt.helpers import (
     kwargs_to_strings,
     use_alias,
 )
-from pygmt.helpers._text import _contour_text
+from pygmt.helpers._text import _contour_text, _contour_ticks_text
 from pygmt.params import Axis, Frame
 
 __doctest_skip__ = ["grdcontour"]
@@ -171,7 +171,7 @@ def grdcontour(
         p=perspective,
         t=transparency,
     )
-    aliasdict.merge(kwargs)
+    aliasdict.merge(kwargs, T=_contour_ticks_text)
 
     self._activate_figure()
     with Session() as lib:

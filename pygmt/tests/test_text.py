@@ -532,3 +532,36 @@ def test_text_nonascii_iso8859():
     fig.text(x=1, y=1, text="xytext:1éęëė2")
     fig.text(x=[5, 5], y=[3, 5], text=["xytext1:ųúûüũūαζ∆❡", "xytext2:íîī∑π∇✉"])
     return fig
+
+
+@pytest.mark.parametrize("format_string", ["+f16p+tE+j{}", "+z%.1f%%{}+f16p"])
+@check_figures_equal()
+def test_text_from_file_with_format(tmp_path, format_string):
+    """
+    Typeset fixed text and numeric format strings in -F when reading coordinates.
+    """
+    coordinates = tmp_path / "station's.txt"
+    coordinates.write_text("4 2 8\n", encoding="ascii")
+    reference, actual = Figure(), Figure()
+    for fig, label in ((reference, r"@~\160@~"), (actual, "π")):
+        fig.text(
+            region=[0, 10, 0, 4],
+            projection="X8c/4c",
+            textfiles=coordinates,
+            F=format_string.format(label),
+        )
+    return reference, actual
+
+
+@check_figures_equal()
+def test_text_formatted_number_and_font_escape(tmp_path):
+    """
+    Preserve printf conversions and percent signs introduced by a font switch.
+    """
+    coordinates = tmp_path / "coords.txt"
+    coordinates.write_text("4 2 8.5\n", encoding="ascii")
+    kwargs = {"region": [0, 10, 0, 4], "projection": "X8c/4c", "frame": True}
+    reference, actual = Figure(), Figure()
+    reference.text(x=4, y=2, text=r"8.5%@%34%\254@%%", **kwargs)
+    actual.text(textfiles=coordinates, F="+z%.1f%%①", **kwargs)
+    return reference, actual

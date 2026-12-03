@@ -15,6 +15,12 @@ from pygmt.helpers import (
     is_nonstr_iter,
     use_alias,
 )
+from pygmt.helpers._text import (
+    _compass_text,
+    _map_rose_option,
+    _map_rose_text,
+    _map_scale_text,
+)
 from pygmt.params import Axis, Box, Frame
 
 __doctest_skip__ = ["coast"]
@@ -332,7 +338,7 @@ def coast(
         F=Alias(box, name="box"),
         G=Alias(land, name="land"),
         I=Alias(rivers, name="rivers"),
-        L=Alias(map_scale, name="map_scale"),  # Deprecated.
+        L=Alias(map_scale, name="map_scale", typeset=_map_scale_text),  # Deprecated.
         N=Alias(borders, name="borders"),
         S=Alias(water, name="water"),
         W=Alias(shorelines, name="shorelines"),
@@ -345,7 +351,7 @@ def coast(
         p=perspective,
         t=transparency,
     )
-    aliasdict.merge(kwargs)
+    aliasdict.merge(kwargs, T=_map_rose_option, Td=_map_rose_text, Tm=_compass_text)
 
     self._activate_figure()
     with Session() as lib:
