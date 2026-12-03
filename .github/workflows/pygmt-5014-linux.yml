@@ -1,0 +1,182 @@
+name: PyGMT 5014 Linux validation
+
+on:
+  push:
+    branches: [ci/5014-linux-2488ca0c]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  linux:
+    name: Ubuntu 24.04 x86_64 · Python 3.12 · GMT 6.7.0
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash -el {0}
+    env:
+      PRODUCT: 2488ca0cd3af77f770539f854089e9a110d2021a
+      PRODUCT_TREE: ef7d664880344d4645b532bbcc722582dbed64dc
+      PRODUCT_PARENT: 1982cad2738131082700e7372b2f679f785a906a
+      BASE: e21da3c5db2809adfa30f3efd4b4de6b3b037546
+      BASE_TREE: bff370a5912caf829d1e47bb7de0a9cc5ed6ec95
+      PYTHONHASHSEED: '0'
+      GMT_DATA_SERVER: https://opentopography.s3.sdsc.edu/gmtdata
+    steps:
+      - name: Check out the exact product commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 2488ca0cd3af77f770539f854089e9a110d2021a
+          persist-credentials: false
+          lfs: false
+          fetch-depth: 0
+
+      - name: Verify source trees, probe bytes and runner architecture
+        run: |
+          set -euo pipefail
+          export EVIDENCE="$RUNNER_TEMP/evidence" RAW="$RUNNER_TEMP/posix-raw"
+          export MAIN="$RUNNER_TEMP/fixed-main" HARNESS="$RUNNER_TEMP/ci-evidence/5014"
+          mkdir "$EVIDENCE" "$RAW"
+          printf 'EVIDENCE=%s\nRAW=%s\nMAIN=%s\nHARNESS=%s\n' "$EVIDENCE" "$RAW" "$MAIN" "$HARNESS" >> "$GITHUB_ENV"
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$ID/$VERSION_ID" = ubuntu/24.04
+          test "$(git rev-parse HEAD)" = "$PRODUCT"
+          test "$(git show -s --format=%T HEAD)" = "$PRODUCT_TREE"
+          test "$(git show -s --format=%P HEAD)" = "$PRODUCT_PARENT"
+          git cat-file -e "$GITHUB_SHA^{commit}" || git fetch --no-tags origin "$GITHUB_SHA"
+          test "$(git show -s --format=%P "$GITHUB_SHA")" = "$PRODUCT"
+          test "$(git rev-parse "$BASE^{tree}")" = "$BASE_TREE"
+          git diff --no-ext-diff --full-index "$BASE" "$PRODUCT" > "$EVIDENCE/product.patch"
+          printf '%s  %s\n' b1e692cbc41fb33c0d4501d60948b142ffb348d97a1164b58f80376154c6465b "$EVIDENCE/product.patch" | sha256sum -c -
+          git diff --name-status "$PRODUCT" "$GITHUB_SHA" | tee "$EVIDENCE/ci-files.txt"
+          git archive "$GITHUB_SHA" ci-evidence/5014 | tar -x -C "$RUNNER_TEMP"
+          test "$(git hash-object "$HARNESS/probe.py")" = cddc75d551e280c2d05e4877888bf86374489b3a
+          printf '%s  %s\n' 02ae1e63e2d905fd180cee557cbc8bf6987b400687c157c4d146296ff11fc967 "$HARNESS/probe.py" | sha256sum -c -
+          GIT_LFS_SKIP_SMUDGE=1 git worktree add --detach "$MAIN" "$BASE"
+          test "$(git -C "$MAIN" rev-parse HEAD)" = "$BASE"
+          test "$(git -C "$MAIN" write-tree)" = "$BASE_TREE"
+          test "$(git write-tree)" = "$PRODUCT_TREE"
+          {
+            printf 'workflow candidate main in that order\n'
+            git show -s --format='%H %T %P' "$GITHUB_SHA" "$PRODUCT" "$BASE"
+            printf 'run=%s attempt=%s runner=%s image=%s build=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$RUNNER_NAME" "$ImageOS" "$ImageVersion"
+            uname -a
+            sha256sum pygmt/tests/test_plot.py "$HARNESS"/*.py
+          } | tee "$EVIDENCE/sources.txt"
+
+      - name: Set up the project's Python 3.12 environment
+        uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39
+        with:
+          environment-name: pygmt
+          init-shell: bash
+          create-args: >-
+            -c conda-forge --override-channels
+            python=3.12 contextily geopandas ipython pyarrow-core rioxarray netCDF4 sphinx-gallery
+            gmt=6.7.0 ghostscript=10.08.0 numpy=2.2 pandas=2.3 xarray=2024.10
+            packaging make pip python-build pytest pytest-cov pytest-doctestplus pytest-mpl pytest-rerunfailures
+
+      - name: Record environment and run the public probe against each checkout
+        run: |
+          set -euo pipefail
+          python -c 'import sys; assert sys.version_info[:2] == (3,12)'
+          test "$(gmt --version)" = 6.7.0
+          test "$(gs --version)" = 10.08.0
+          {
+            python -VV
+            gmt --version
+            gs --version
+            locale
+            micromamba list -n pygmt
+          } > "$EVIDENCE/environment.txt"
+          micromamba list -n pygmt --explicit > "$EVIDENCE/conda-linux-64.txt"
+          for arm in main candidate; do
+            if [[ "$arm" == main ]]; then src="$MAIN"; else src="$GITHUB_WORKSPACE"; fi
+            make -C "$src" install 2>&1 | tee "$EVIDENCE/$arm-install.log"
+            (cd "$RUNNER_TEMP" && python -c 'import pathlib, pygmt, sys; print(pygmt.__file__); assert pathlib.Path(pygmt.__file__).resolve() == pathlib.Path(sys.argv[1], "pygmt/__init__.py").resolve(); pygmt.show_versions()' "$src") | tee "$EVIDENCE/$arm-runtime.txt"
+            python -B "$HARNESS/posix.py" "$arm" "$src"
+            mkdir -p "$EVIDENCE/cpt/$arm"
+            (cd "$EVIDENCE/cpt/$arm" && python -B "$HARNESS/cpt-labels-valid.py") > "$EVIDENCE/cpt/$arm.stdout" 2> "$EVIDENCE/cpt/$arm.stderr" && cpt_exit=0 || cpt_exit=$?
+            printf '%s\n' "$cpt_exit" > "$EVIDENCE/cpt/$arm.exit"
+          done
+
+      - name: Check filename bytes, all grid values and rendered pixels
+        id: posix
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          tar -czf "$EVIDENCE/posix-raw.tar.gz" -C "$RAW" .
+          python -B "$HARNESS/posix.py" compare
+
+      - name: Measure the reported categorical CPT compatibility regression
+        id: cpt
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          python -B "$HARNESS/compare-cpt-pixels.py" "$EVIDENCE/cpt/main" "$EVIDENCE/cpt/candidate" | tee "$EVIDENCE/cpt/pixels.json"
+          for arm in main candidate; do test "$(cat "$EVIDENCE/cpt/$arm.exit")" = 0; done
+          jq -e 'all(.[]; .main.different_pixels == 0 and .reference_cross_tree.different_pixels == 0 and .sensitivity.different_pixels > 0)' "$EVIDENCE/cpt/pixels.json" > /dev/null
+
+      - name: Restore baseline images using the project's Git LFS action
+        id: fork_lfs
+        continue-on-error: true
+        uses: ./.github/actions/checkout-lfs
+
+      - name: Verify all LFS OIDs and use official upstream for missing objects
+        run: python -B "$HARNESS/lfs.py"
+
+      - name: Restore and verify the pinned official GMT data cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/official-gmt-cache.zip"
+          gh api repos/GenericMappingTools/pygmt/actions/artifacts/15584277151 > "$EVIDENCE/gmt-cache.json"
+          jq -e '.expired == false and .size_in_bytes == 180613292 and .workflow_run.id == 46840389115' "$EVIDENCE/gmt-cache.json" > /dev/null
+          for attempt in 1 2 3; do
+            if gh api repos/GenericMappingTools/pygmt/actions/artifacts/15584277151/zip > "$archive" && test "$(stat -c %s "$archive")" = 180613292; then break; fi
+            sleep 3
+          done
+          printf '%s  %s\n' bc15a3f4ce9698aa290756ff778d2019f89f0fed176cabc7263dfc1f785ea666 "$archive" | sha256sum -c - | tee "$EVIDENCE/cache-check.txt"
+          mkdir -p "$HOME/.gmt"
+          unzip -q -o "$archive" -d "$HOME/.gmt"
+          touch "$HOME/.gmt/gmt_data_server.txt" "$HOME/.gmt/gmt_hash_server.txt"
+
+      - name: Run the candidate's regular make test suite
+        id: suite
+        continue-on-error: true
+        run: python -u -B "$HARNESS/suite.py" full
+
+      - name: Repeat the five-vertex regression and any failed IDs on both sources
+        id: replay
+        continue-on-error: true
+        run: python -u -B "$HARNESS/suite.py" replay
+
+      - name: Hash the collected evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/evidence"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
+
+      - name: Upload complete pytest logs, JUnit, controls and raw POSIX artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pygmt-5014-linux-2488ca0c-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          retention-days: 60
+
+      - name: Check measured candidate outcomes
+        if: always()
+        env:
+          FULL: ${{ steps.suite.outcome }}
+          POSIX_CHECK: ${{ steps.posix.outcome }}
+          REPLAY: ${{ steps.replay.outcome }}
+          CPT: ${{ steps.cpt.outcome }}
+        run: |
+          printf 'make test: %s, POSIX: %s, paired replay: %s, CPT controls: %s\n' "$FULL" "$POSIX_CHECK" "$REPLAY" "$CPT"
+          test "$FULL/$POSIX_CHECK/$REPLAY/$CPT" = success/success/success/success
