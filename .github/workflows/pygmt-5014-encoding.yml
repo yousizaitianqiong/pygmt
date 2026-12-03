@@ -1,0 +1,92 @@
+name: Compare filename and text encoding in PyGMT #5014
+
+on:
+  push:
+    branches: [ci/5014-linux-text-control-e21da3c5]
+    paths:
+      - .github/workflows/pygmt-5014-encoding.yml
+      - ci-evidence/5014/**
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Filename and text rendering on GMT 6.7
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash -el {0}
+    env:
+      BASE: e21da3c5db2809adfa30f3efd4b4de6b3b037546
+      BASE_TREE: bff370a5912caf829d1e47bb7de0a9cc5ed6ec95
+      LITERAL_TREE: 12a36883c7ae1727d06cc170f3dab5936295713a
+      TEXT_TREE: eefb880b9b5575980f2b18b4285af5d057ca1809
+      GIT_LFS_SKIP_SMUDGE: '1'
+      GMT_AUTO_DOWNLOAD: 'off'
+    steps:
+      - name: Check out the probe
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          lfs: false
+      - name: Check out the fixed PyGMT main revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: GenericMappingTools/pygmt
+          ref: e21da3c5db2809adfa30f3efd4b4de6b3b037546
+          path: upstream
+          persist-credentials: false
+          lfs: false
+      - name: Set up the project runtime
+        uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39
+        with:
+          environment-name: pygmt
+          init-shell: bash
+          create-args: >-
+            -c conda-forge --override-channels
+            python=3.12 gmt=6.7.0 ghostscript=10.08.0
+            numpy=2.2 pandas=2.3 xarray=2024.10 packaging netcdf4 pillow pip
+      - name: Verify the experimental trees and execute the comparisons
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          probe="$PWD/ci-evidence/5014"
+          (cd "$probe" && sha256sum --strict -c SHA256SUMS) | tee evidence/inputs.log
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C upstream rev-parse HEAD)" = "$BASE"
+          test "$(git -C upstream rev-parse 'HEAD^{tree}')" = "$BASE_TREE"
+          python -m pip install --disable-pip-version-check --no-deps --only-binary :all: pygmt==0.19.0
+          {
+            printf 'workflow=%s\nrun=%s\nattempt=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+            python --version
+            gmt --version
+            gs --version
+            micromamba list -n pygmt
+          } > evidence/toolchain.log
+          git -C upstream worktree add --detach "$PWD/literal" "$BASE"
+          git -C upstream worktree add --detach "$PWD/text-only" "$BASE"
+          git -C literal apply --unidiff-zero --index --check "$probe/literal.patch"
+          git -C literal apply --unidiff-zero --index "$probe/literal.patch"
+          test "$(git -C literal write-tree)" = "$LITERAL_TREE"
+          git -C text-only apply --unidiff-zero --index "$probe/literal.patch"
+          git -C text-only apply --unidiff-zero --index --check "$probe/text-only.patch"
+          git -C text-only apply --unidiff-zero --index "$probe/text-only.patch"
+          test "$(git -C text-only write-tree)" = "$TEXT_TREE"
+          printf 'original %s\nliteral %s\ntext-only %s\n' "$BASE_TREE" "$LITERAL_TREE" "$TEXT_TREE" > evidence/source-trees.log
+          for arm in upstream literal text-only; do
+            mkdir "evidence/$arm"
+            for mode in grid_ascii grid_quote grid_accent plot_ascii plot_accent; do
+              python -B "$probe/probe.py" "$PWD/$arm" "$PWD/evidence/$arm/$mode" "$mode" > "evidence/$arm/$mode.stdout" 2> "evidence/$arm/$mode.stderr"
+            done
+          done
+          python -B "$probe/check.py" evidence
+      - name: Upload measurements and plots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: pygmt-5014-encoding-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 60

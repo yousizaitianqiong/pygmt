@@ -1,0 +1,12 @@
+diff --git a/pygmt/helpers/utils.py b/pygmt/helpers/utils.py
+index 6548a0bb8..08ea5f90c 100644
+--- a/pygmt/helpers/utils.py
++++ b/pygmt/helpers/utils.py
+@@ -581,7 +580,0 @@ def build_arg_list(  # ruff: ignore[too-many-branches]
+-    # Convert non-ASCII characters (if any) in the arguments to octal codes and set
+-    # --PS_CHAR_ENCODING=encoding if necessary
+-    if (encoding := _check_encoding("".join(gmt_args))) != "ascii":
+-        gmt_args = [non_ascii_to_octal(arg, encoding=encoding) for arg in gmt_args]
+-        if not (confdict and "PS_CHAR_ENCODING" in confdict):
+-            gmt_args.append(f"--PS_CHAR_ENCODING={encoding}")
+-

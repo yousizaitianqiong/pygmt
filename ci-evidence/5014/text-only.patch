@@ -1,0 +1,8 @@
+diff --git a/pygmt/src/text.py b/pygmt/src/text.py
+index 67e540bcc..2b22ea2fb 100644
+--- a/pygmt/src/text.py
++++ b/pygmt/src/text.py
+@@ -308,0 +309,3 @@ def text(  # ruff: ignore[too-many-branches, too-many-statements]
++            if (encoding := _check_encoding(text)) != "ascii":
++                text = non_ascii_to_octal(text, encoding=encoding)
++                confdict["PS_CHAR_ENCODING"] = encoding
