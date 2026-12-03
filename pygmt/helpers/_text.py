@@ -76,6 +76,44 @@ def _mark_modifiers(value, *, modifiers, text, leading=False, once=False):
     return _TextArgument(parts) if any(flag and part for part, flag in parts) else value
 
 
+def _modifier_fields(value, *, text, escaped=True):
+    """
+    Yield the leading argument and +fields, keeping quoted plus signs in their field.
+    """
+    start = payload = 0
+    quote = None
+    typeset = "" in text
+    for i, char in enumerate(value):
+        # A text field may itself be quoted. An apostrophe inside its text is a
+        # printable glyph, while a quote in a literal filename reaches GMT as typed.
+        if char == '"' or (
+            char == "'" and (not typeset or i == payload or quote == "'")
+        ):
+            quote = None if quote else char
+        elif char == "+" and not quote and not (escaped and i and value[i - 1] == "\\"):
+            yield value[start:i]
+            start, payload = i, i + 2
+            typeset = value[start:payload] in text
+    yield value[start:]
+
+
+def _cpt_label_text(value):
+    """
+    Mark an explicit list of categorical labels in makecpt and grd2cpt -F.
+    """
+    model, *fields = _modifier_fields(value, text=("+c",), escaped=False)
+    if model not in {"", "R", "r", "c", "g", "h", "x"}:
+        return value
+    # GMT reads the first +c. Without a comma its argument controls label generation.
+    # +k may be either a lookup-key list or a filename.
+    for i, field in enumerate(fields):
+        if field.startswith("+c"):
+            if "," in field:
+                fields[i] = _TextArgument([("+c", False), (field[2:], True)])
+            break
+    return _TextArgument.concatenate([model, *fields])
+
+
 class _PrintfLiteral(str):
     """
     Text inserted into a GMT printf format, where a literal percent sign is doubled.
@@ -93,9 +131,10 @@ def _text_format(value):
         parts.append((modifier, False))
         if modifier == "+z":
             # The z column supplies a floating-point value. Preserve its conversion
-            # directive and existing %% escapes while preparing the surrounding text.
+            # directive (GMT unescapes \+ before printf) and existing %% escapes.
             fields = re.split(
-                r"(%(?:%|(?:\d+\$)?[-+#0 ']*\d*(?:\.\d*)?l?[aAeEfFgG]))", payload
+                r"(%(?:%|(?:\d+\$)?(?:[-#0 ']|\\?\+)*\d*(?:\.\d*)?l?[aAeEfFgG]))",
+                payload,
             )
             for i, field in enumerate(fields):
                 parts.append((field, False) if i % 2 else (_PrintfLiteral(field), True))
@@ -242,8 +281,34 @@ def _symbol_text(value):
     return value
 
 
+def _mark_fields(head, fields, text):
+    """
+    Keep the option and modifier codes literal and mark only their text arguments.
+    """
+    parts = [(head, "" in text)]
+    for field in fields:
+        parts.extend([(field[:2], False), (field[2:], field[:2] in text)])
+    return _TextArgument(parts)
+
+
+def _secondary_curve_text(value):
+    """
+    Mark the second curve's legend label in plot -M, preserving fills and pens.
+    """
+    text = ("+l",)
+    mode, *fields = _modifier_fields(value, text=text)
+    if mode not in {"", "c", "s"}:
+        return value
+    return _mark_fields(mode, fields, text)
+
+
 def _legend_text(value):
     """
     Mark the -l entry, heading and subheading, leaving legend styles literal.
     """
-    return _mark_modifiers(value, modifiers="DGHLNSVfgjopws", text="HL", leading=True)
+    text = ("", "+H", "+L")
+    entry, *fields = _modifier_fields(value, text=text)
+    # GMT decides whether there are any modifiers from the first unprotected plus.
+    if not fields or len(fields[0]) < 2 or fields[0][1] not in "DGHLNSVfgjopws":
+        return _TextArgument.from_text(value)
+    return _mark_fields(entry, fields, text)

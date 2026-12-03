@@ -162,6 +162,22 @@ def test_makecpt_cyclic(position):
     return fig
 
 
+def test_makecpt_categorical_keys_from_file(tmp_path):
+    """
+    Preserve the key filename and the keys GMT uses to look up colors.
+    """
+    keys = tmp_path / "palette's `keys`.txt"
+    keys.write_text("cold\nhot`π\nwarm\n", encoding="utf-8")
+    palette = tmp_path / "classes.cpt"
+    makecpt(cmap="turbo", series=[0, 2, 1], F=f"R+cLow,π,High+k{keys}", output=palette)
+    entries = [
+        row.split()[0]
+        for row in palette.read_text(encoding="utf-8").splitlines()
+        if ";" in row
+    ]
+    assert entries == ["cold", "hot`π", "warm"]
+
+
 def test_makecpt_categorical_and_cyclic():
     """
     Use incorrect setting by setting both categorical and cyclic to True.

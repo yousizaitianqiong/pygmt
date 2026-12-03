@@ -554,6 +554,22 @@ def test_text_from_file_with_format(tmp_path, format_string):
 
 
 @check_figures_equal()
+def test_text_escaped_printf_sign(tmp_path):
+    """
+    Format both z values with a sign escaped for GMT and typeset the text suffix.
+    """
+    coordinates = tmp_path / "coords.txt"
+    coordinates.write_text("3 2 8.5\n7 2 4.5\n", encoding="ascii")
+    kwargs = {"region": [0, 10, 0, 4], "projection": "X8c/4c", "frame": True}
+    reference, actual = Figure(), Figure()
+    reference.text(
+        x=[3, 7], y=[2, 2], text=[r"+8.5@~\160@~", r"+4.5@~\160@~"], **kwargs
+    )
+    actual.text(textfiles=coordinates, F=r"+z%\+.1fπ", **kwargs)
+    return reference, actual
+
+
+@check_figures_equal()
 def test_text_formatted_number_and_font_escape(tmp_path):
     """
     Preserve printf conversions and percent signs introduced by a font switch.

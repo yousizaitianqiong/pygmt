@@ -16,7 +16,7 @@ from pygmt.helpers import (
     is_nonstr_iter,
     use_alias,
 )
-from pygmt.helpers._text import _symbol_text
+from pygmt.helpers._text import _secondary_curve_text, _symbol_text
 from pygmt.params import Axis, Frame
 from pygmt.src._common import _data_geometry_is_point
 
@@ -336,7 +336,7 @@ def plot(  # ruff: ignore[too-many-branches]
         p=perspective,
         t=transparency,
     )
-    aliasdict.merge(kwargs)
+    aliasdict.merge(kwargs, M=_secondary_curve_text)
 
     self._activate_figure()
     with Session() as lib:

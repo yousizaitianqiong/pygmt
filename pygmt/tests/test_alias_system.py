@@ -137,6 +137,17 @@ def test_alias_system_legend_text():
     ]
 
 
+def test_legend_label_with_literal_plus():
+    """
+    A plus that does not introduce a modifier keeps the rest of the label as text.
+    """
+    options = AliasSystem().add_common(l="2+2+gain π")
+    assert build_arg_list(options) == [
+        r"-l2+2+gain @~\160@~",
+        "--PS_CHAR_ENCODING=ISOLatin1+",
+    ]
+
+
 def test_alias_system_common_parameter_verbose():
     """
     Test that the alias system works with the 'verbose' parameter.

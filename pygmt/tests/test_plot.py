@@ -63,6 +63,25 @@ def test_quoted_line_filename_and_label(tmp_path):
     return reference, actual
 
 
+@check_figures_equal()
+def test_plot_secondary_curve_label():
+    """
+    Typeset the secondary curve's legend label in the raw fill-between option.
+    """
+    reference, actual = Figure(), Figure()
+    for fig, glyph in ((reference, r"@~\160@~"), (actual, "π")):
+        fig.basemap(region=[0, 2, -1.4, 1.4], projection="X8c/4c", frame=True)
+        fig.plot(
+            x=[0, 1, 2],
+            y=[-1, 1, -1],
+            fill="lightblue",
+            label="primary",
+            M=f"c+gred+l{glyph}+y0",
+        )
+        fig.legend(position="MC")
+    return reference, actual
+
+
 @pytest.fixture(scope="module", name="data")
 def fixture_data():
     """

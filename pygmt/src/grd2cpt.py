@@ -11,6 +11,7 @@ from pygmt.alias import Alias, AliasSystem
 from pygmt.clib import Session
 from pygmt.exceptions import GMTParameterError
 from pygmt.helpers import build_arg_list, fmt_docstring, kwargs_to_strings, use_alias
+from pygmt.helpers._text import _cpt_label_text
 
 __doctest_skip__ = ["grd2cpt"]
 
@@ -217,7 +218,7 @@ def grd2cpt(
         R=region,
         V=verbose,
     )
-    aliasdict.merge(kwargs)
+    aliasdict.merge(kwargs, F=_cpt_label_text)
 
     with Session() as lib:
         with lib.virtualfile_in(check_kind="raster", data=grid) as vingrd:

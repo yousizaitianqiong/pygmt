@@ -9,6 +9,7 @@ from pygmt.alias import Alias, AliasSystem
 from pygmt.clib import Session
 from pygmt.exceptions import GMTParameterError
 from pygmt.helpers import build_arg_list, fmt_docstring, kwargs_to_strings, use_alias
+from pygmt.helpers._text import _cpt_label_text
 
 
 @fmt_docstring
@@ -185,7 +186,7 @@ def makecpt(
     ).add_common(
         V=verbose,
     )
-    aliasdict.merge(kwargs)
+    aliasdict.merge(kwargs, F=_cpt_label_text)
 
     with Session() as lib:
         lib.call_module(
