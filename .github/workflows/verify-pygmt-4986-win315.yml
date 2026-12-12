@@ -1,0 +1,88 @@
+name: PyGMT 4986 Windows comparison
+
+on:
+  push:
+    branches: [ci/pygmt-4986-win315-fa6e8b17]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.repository == 'yousizaitianqiong/pygmt'
+    name: Windows 3.15 / ${{ matrix.label }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: main
+            rev: e8ce31e0026b030be68287c405a3e10f14a67cbb
+            tree: 33e00667d640f14a5f5713af57ba64595023d15e
+          - label: trial
+            rev: 9e94a146f473345aac2dbfe77b587281fc80bdf9
+            tree: 6b2a3caf54cdd4ff3c4a0e0eeb849f05e80ae32c
+    defaults:
+      run:
+        shell: bash -l {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: GenericMappingTools/pygmt
+          ref: ${{ matrix.rev }}
+          persist-credentials: false
+          lfs: true
+      - name: Verify source
+        env:
+          REV: ${{ matrix.rev }}
+          TREE: ${{ matrix.tree }}
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD 'HEAD^{tree}'
+          test "$(git rev-parse HEAD)" = "$REV"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$TREE"
+          git lfs fsck --objects HEAD
+      - uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39
+        with:
+          environment-name: pygmt
+          create-args: >-
+            python=3.15.2=h53f6dd8_102_cp315 gmt=6.7.0=hd66aabc_0
+            ghostscript=10.08.0=hac47afa_0 numpy=2.5.5=py315h9238d7a_1
+            pandas=3.1.2=np2py315ha93a796_1 xarray=2026.12.0
+            contextily geopandas ipython pyarrow-core rioxarray netCDF4 sphinx-gallery
+            packaging make pip python-build pytest=9.2.0 pytest-cov pytest-doctestplus
+            pytest-mpl=0.19.0 pytest-rerunfailures
+      - name: Install the checked out package
+        run: |
+          set -euo pipefail
+          python --version
+          gmt --version
+          gmt --show-library
+          make install
+          python -c 'import pathlib, pygmt, sys; print(pygmt.__file__); sys.exit(pathlib.Path(pygmt.__file__).resolve().parent != pathlib.Path("pygmt").resolve())'
+      - name: Run the image and API tests once
+        env:
+          PYGMT_USE_EXTERNAL_DISPLAY: 'false'
+          CASE: ${{ matrix.label }}
+        run: |
+          set -euo pipefail
+          mkdir check
+          cd check
+          python -m pytest -c ../pyproject.toml --doctest-plus --junitxml=results.xml \
+            --pyargs pygmt.tests.test_histogram pygmt.tests.test_hlines \
+            pygmt.tests.test_makecpt pygmt.tests.test_clib_set_comment \
+            pygmt.tests.test_clib_virtualfile_from_vectors
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          tests = ET.parse('results.xml').findall('.//testcase')
+          passed = [t.get('name') for t in tests if not len(t)]
+          needed = ['test_hlines_geographic_global[d]', 'test_hlines_geographic_global[g]']
+          if os.environ['CASE'] == 'trial':
+              needed += ['test_makecpt_series[disabled-series]', 'test_makecpt_long_series']
+          for name in needed:
+              if passed.count(name) != 1:
+                  raise SystemExit(f'Missing a unique pass for {name}')
+              print('Verified', name)
+          PY
