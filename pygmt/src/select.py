@@ -2,6 +2,7 @@
 select - Select data table subsets based on multiple spatial criteria.
 """
 
+import re
 from collections.abc import Sequence
 from typing import Literal
 
@@ -10,6 +11,7 @@ import pandas as pd
 from pygmt._typing import PathLike, TableLike
 from pygmt.alias import Alias, AliasSystem
 from pygmt.clib import Session
+from pygmt.clib.conversion import _to_numpy
 from pygmt.helpers import (
     build_arg_list,
     fmt_docstring,
@@ -19,6 +21,57 @@ from pygmt.helpers import (
 )
 
 __doctest_skip__ = ["select"]
+
+
+def _select_columns(names: list, selection: str) -> list:
+    """
+    Apply GMT column indices to labels, ignoring value transformations.
+    """
+    selected = []
+    for field in selection.split(","):
+        # Strip modifiers such as +s2 (or s2 in the older GMT syntax).
+        column = re.split(r"[+los]", field, maxsplit=1)[0]
+        if column == "n" or column.startswith("t"):
+            continue
+        parts = re.split(r"[:/-]", column)
+        if len(parts) == 1:
+            selected.append(names[int(column)])
+        else:
+            # GMT ranges use start[:step]:stop and include the final column.
+            start = int(parts[0] or 0)
+            stop = int(parts[-1]) + 1 if parts[-1] else len(names)
+            step = int(parts[1]) if len(parts) == 3 else 1
+            selected.extend(names[start:stop:step])
+    return selected or names
+
+
+def _select_column_names(data: pd.DataFrame, args: list[str]) -> list | None:
+    """
+    Keep the DataFrame labels in the order returned by GMT.
+    """
+    names = data.columns.to_list()
+    # build_arg_list normalizes long and short options and sorts -i before -o.
+    selections = [arg[2:] for arg in args if arg.startswith(("-i", "-o"))]
+    if not selections:
+        return names
+
+    # As in virtualfile_from_vectors, text after the coordinates is a single
+    # trailing field. Object arrays can contain dates that GMT reads as numbers.
+    text = []
+    for index, dtype in enumerate(data.dtypes.iloc[2:], start=2):
+        if dtype.kind in "OU" and _to_numpy(data.iloc[:, index]).dtype.kind == "U":
+            text = [names[index]]
+            names = names[:index]
+            break
+
+    # Output positions refer to the columns selected on input.
+    for selection in selections:
+        try:
+            names = _select_columns(names, selection)
+        except (IndexError, ValueError):
+            # Use default labels if a GMT selection has no matching input names.
+            return None
+    return names + text
 
 
 @fmt_docstring
@@ -207,6 +260,9 @@ def select(
         - :class:`pandas.DataFrame` or :class:`numpy.ndarray` if ``outfile`` is not set
           (depends on ``output_type``)
 
+        For DataFrame input and output, column names follow the order specified by
+        ``incols`` and then ``outcols``. Repeated columns retain their original names.
+
     Examples
     --------
     >>> import pygmt
@@ -217,10 +273,6 @@ def select(
     >>> out = pygmt.select(data=ship_data, region=[246, 247, 20, 21])
     """
     output_type = validate_output_table_type(output_type, outfile=outfile)
-
-    column_names = None
-    if output_type == "pandas" and isinstance(data, pd.DataFrame):
-        column_names = data.columns.to_list()
 
     aliasdict = AliasSystem(
         A=Alias(area_thresh, name="area_thresh"),
@@ -251,10 +303,11 @@ def select(
             lib.virtualfile_in(check_kind="vector", data=data) as vintbl,
             lib.virtualfile_out(kind="dataset", fname=outfile) as vouttbl,
         ):
-            lib.call_module(
-                module="select",
-                args=build_arg_list(aliasdict, infile=vintbl, outfile=vouttbl),
-            )
+            args = build_arg_list(aliasdict, infile=vintbl, outfile=vouttbl)
+            lib.call_module(module="select", args=args)
+        column_names = None
+        if output_type == "pandas" and isinstance(data, pd.DataFrame):
+            column_names = _select_column_names(data, args)
         return lib.virtualfile_to_dataset(
             vfname=vouttbl,
             output_type=output_type,
