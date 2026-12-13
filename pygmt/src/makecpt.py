@@ -253,7 +253,7 @@ def makecpt(
     with Session() as lib:
         series_context = (
             # The LIST table header tells GMT to use comma-list color assignment.
-            lib._virtualfile_from_column(series, header="LIST")
+            lib.virtualfile_from_vectors((series,), header="LIST")
             if is_nonstr_iter(series)
             else nullcontext(series)
         )
